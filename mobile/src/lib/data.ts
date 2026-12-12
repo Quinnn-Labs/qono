@@ -1,0 +1,179 @@
+// Reading the learner's study data straight from Interlude. Each table's
+// access rules return only the signed-in learner's rows, so nothing here
+// filters by owner. Writes that need the server (making decks, scheduling
+// reviews, deleting) go through the backend in ../api.
+
+import type { Row } from 'interlude-sdk';
+
+import { interlude } from './interlude';
+
+export type Deck = {
+  id: string;
+  title: string;
+  subject: string;
+  summary: string;
+  sourceKind: 'text' | 'photo';
+  sourceFileId: string | null;
+  cardCount: number;
+  questionCount: number;
+  generator: string;
+  createdAt: string;
+};
+
+export type Card = {
+  id: string;
+  deckId: string;
+  position: number;
+  front: string;
+  back: string;
+  dueAt: string;
+  intervalDays: number;
+  reps: number;
+};
+
+export type Question = {
+  id: string;
+  prompt: string;
+  choices: string[];
+  answerIndex: number;
+  explanation: string;
+};
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+const num = (v: unknown) => (typeof v === 'number' ? v : Number(v ?? 0));
+
+const toDeck = (r: Row): Deck => ({
+  id: str(r.id),
+  title: str(r.title),
+  subject: str(r.subject),
+  summary: str(r.summary),
+  sourceKind: r.source_kind === 'photo' ? 'photo' : 'text',
+  sourceFileId: typeof r.source_file_id === 'string' ? r.source_file_id : null,
+  cardCount: num(r.card_count),
+  questionCount: num(r.question_count),
+  generator: str(r.generator),
+  createdAt: str(r.created_at),
+});
+
+const toCard = (r: Row): Card => ({
+  id: str(r.id),
+  deckId: str(r.deck_id),
+  position: num(r.position),
+  front: str(r.front),
+  back: str(r.back),
+  dueAt: str(r.due_at),
+  intervalDays: num(r.interval_days),
+  reps: num(r.reps),
+});
+
+const toQuestion = (r: Row): Question => ({
+  id: str(r.id),
+  prompt: str(r.prompt),
+  choices: Array.isArray(r.choices) ? r.choices.map(String) : [],
+  answerIndex: num(r.answer_index),
+  explanation: str(r.explanation),
+});
+
+/** The learner's finished decks, newest first. */
+export async function listDecks(): Promise<Deck[]> {
+  const rows = await interlude.table('decks').list({
+    filters: [{ column: 'status', op: 'eq', value: 'ready' }],
+    orderBy: 'created_at',
+    order: 'DESC',
+    limit: 200,
+  });
+  return rows.map(toDeck);
+}
+
+export async function getDeck(id: string): Promise<Deck> {
+  return toDeck(await interlude.table('decks').get(id));
+}
+
+export async function renameDeck(id: string, title: string): Promise<Deck> {
+  return toDeck(await interlude.table('decks').update(id, { title }));
+}
+
+/** A deck's cards in order. */
+export async function deckCards(deckId: string): Promise<Card[]> {
+  const rows = await interlude.table('cards').list({
+    filters: [{ column: 'deck_id', op: 'eq', value: deckId }],
+    orderBy: 'position',
+    order: 'ASC',
+    limit: 100,
+  });
+  return rows.map(toCard);
+}
+
+/** Cards due now, most overdue first: across every deck, or in one. */
+export async function dueCards(deckId?: string): Promise<Card[]> {
+  const rows = await interlude.table('cards').list({
+    filters: [
+      { column: 'due_at', op: 'lte', value: new Date().toISOString() },
+      ...(deckId ? [{ column: 'deck_id', op: 'eq' as const, value: deckId }] : []),
+    ],
+    orderBy: 'due_at',
+    order: 'ASC',
+    limit: 200,
+  });
+  return rows.map(toCard);
+}
+
+/** How many cards are due now in each deck, by deck ID. */
+export async function dueByDeck(): Promise<Map<string, number>> {
+  const { groups } = await interlude.table('cards').summarize({
+    measure: 'count',
+    groupBy: 'deck_id',
+    filters: [{ column: 'due_at', op: 'lte', value: new Date().toISOString() }],
+  });
+  return new Map(groups.map((g) => [String(g.key), Number(g.value ?? 0)]));
+}
+
+export async function deckQuestions(deckId: string): Promise<Question[]> {
+  const rows = await interlude.table('questions').list({
+    filters: [{ column: 'deck_id', op: 'eq', value: deckId }],
+    orderBy: 'position',
+    order: 'ASC',
+  });
+  return rows.map(toQuestion);
+}
+
+export type Progress = {
+  /** Days in a row, ending today or yesterday, with at least one review. */
+  streak: number;
+  reviewedToday: number;
+};
+
+/** Streak and today's count, from the review log of the last 60 days. */
+export async function progress(now = new Date()): Promise<Progress> {
+  const since = new Date(now);
+  since.setDate(since.getDate() - 60);
+  const rows = await interlude.table('reviews').list({
+    filters: [{ column: 'created_at', op: 'gte', value: since.toISOString() }],
+    orderBy: 'created_at',
+    order: 'DESC',
+    limit: 1000,
+  });
+  const days = new Set(rows.map((r) => localDay(new Date(str(r.created_at)))));
+  const today = localDay(now);
+  const reviewedToday = rows.filter((r) => localDay(new Date(str(r.created_at))) === today).length;
+
+  let streak = 0;
+  const cursor = new Date(now);
+  if (!days.has(today)) cursor.setDate(cursor.getDate() - 1); // today isn't over yet
+  while (days.has(localDay(cursor))) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return { streak, reviewedToday };
+}
+
+function localDay(d: Date): string {
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+/** A plain name for what wrote a deck. */
+export function generatorLabel(generator: string): string {
+  if (generator === 'offline') return 'Made offline';
+  if (generator.startsWith('claude-')) return 'Made with Claude';
+  return 'Made by ' + generator;
+}

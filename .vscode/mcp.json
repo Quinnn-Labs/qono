@@ -1,0 +1,12 @@
+{
+    "servers": {
+        "encore-local": {
+            "args": [
+                "mcp",
+                "run",
+                "--app=qono-gxe2"
+            ],
+            "command": "encore"
+        }
+    }
+}

@@ -1,0 +1,56 @@
+import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+
+import { message } from './errors';
+
+type Loaded<T> = {
+  data: T | undefined;
+  error: string | null;
+  /** True on the first load, before there is anything to show. */
+  loading: boolean;
+  /** True while a pull-to-refresh runs. */
+  refreshing: boolean;
+  refresh: () => void;
+};
+
+/**
+ * Loads data when the screen comes into focus, so returning from a study
+ * session or a new deck shows fresh counts. Keeps the last good data on
+ * screen while reloading.
+ */
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> {
+  const [data, setData] = useState<T>();
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const seq = useRef(0);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const run = useCallback(load, deps);
+
+  const fetchNow = useCallback(
+    async (pull: boolean) => {
+      const n = ++seq.current;
+      if (pull) setRefreshing(true);
+      try {
+        const value = await run();
+        if (n === seq.current) {
+          setData(value);
+          setError(null);
+        }
+      } catch (err) {
+        if (n === seq.current) setError(message(err));
+      } finally {
+        if (n === seq.current) setRefreshing(false);
+      }
+    },
+    [run],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchNow(false);
+    }, [fetchNow]),
+  );
+
+  return { data, error, loading: data === undefined && error === null, refreshing, refresh: () => fetchNow(true) };
+}

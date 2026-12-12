@@ -1,1 +1,8 @@
 /.encore
+encore.gen.go
+encore.gen.cue
+.DS_Store
+mobile/node_modules/
+.secrets.local.cue
+.dev/
+/encore.gen
