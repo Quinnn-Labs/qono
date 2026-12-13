@@ -1,57 +1,178 @@
-# qono
+# Qono
 
-A mobile app with a React Native (Expo) frontend and an Encore (Go) backend.
+An open-source study app: take notes by typing, writing with Apple Pencil, or recording a lecture, and Qono turns them into study guides, flashcards, quizzes and answers to your questions.
+
+- **Notes, three ways.** Typed notes with headings, checklists and lists. Handwritten notes on lined, grid or dotted pages, with pressure-sensitive ink and Pencil-only drawing on iPad. Lecture recordings, transcribed.
+- **Study tools on every note.** A study guide, flashcards with spaced repetition, a multiple-choice quiz, and a chat about the note.
+- **Ask across all your notes.** Answers cite the notes they came from.
+- **Bring your own AI key.** OpenAI, Groq, Gemini or Claude. The key stays on your device.
+- **Sign in with Apple, Google or email.**
+
+It is an Expo (React Native) app with an [Encore](https://encore.dev) Go backend, built on [Interlude](https://useinterlude.com) for accounts, data and file storage.
 
 ```
 .
-├── encore.app            # Encore app manifest
-├── go.mod
-├── health/               # GET /health: liveness check
-├── greeting/             # Example service. Copy its layout for new services:
-│   ├── service.go        #   service struct, init and shutdown
-│   ├── api.go            #   endpoints (//encore:api)
-│   ├── types.go          #   request/response types and validation
-│   └── greeting_test.go
-└── mobile/               # Expo app (TypeScript)
-    ├── index.ts          # entry point
-    ├── app.json          # Expo config
+├── encore.app
+├── cmd/setup/            # prepares an Interlude project: tables, access rules, uploads
+├── health/               # GET /health
+├── study/                # the backend: the AI behind notes, decks and reviews
+│   ├── service.go        #   setup and the server's own AI settings
+│   ├── auth.go           #   who is calling, and their own AI keys
+│   ├── notes.go          #   handwriting, lectures, study guides, questions, deleting
+│   ├── decks.go cards.go #   flashcards, quizzes and reviews
+│   ├── keys.go           #   checking a learner's key and listing its models
+│   ├── limits.go bins.go #   daily limits on the server's AI; emptying the bin
+│   ├── generate/         #   AI: providers, prompts, the offline fallback, retrieval
+│   ├── store/            #   Qono's tables on Interlude, read and written as the learner
+│   └── srs/              #   the spaced-repetition schedule
+└── mobile/               # the Expo app
+    ├── app.json app.config.ts
+    ├── assets/illustrations/
+    ├── scripts/          # end-to-end tests and a fake AI server
     └── src/
-        ├── App.tsx
-        ├── config.ts     # API_URL
-        ├── api/
-        │   ├── client.ts # generated from the backend, do not edit
-        │   └── index.ts  # shared client instance
-        └── screens/
-            └── HomeScreen.tsx
+        ├── app/          # screens (Expo Router)
+        ├── notes/        # the three note editors, study tools, chat
+        ├── lib/          # Interlude client, notes, ink, keys, sign-in
+        ├── api/          # the backend's typed client (generated)
+        └── ui/           # theme, buttons, text, screens
 ```
 
-## Backend
+## How it fits together
 
-Requires [Encore](https://encore.dev/docs/install) and Go.
+The app talks to Interlude directly, through its SDK, for everything a learner owns: notes, ink pages, decks, cards, chats and files. Every table's access rules let a learner read and write only their own rows, so the app needs no server for that.
+
+The backend does what needs a server: calling AI models, reading files a learner uploaded, and deleting many rows at once. It checks each request's Interlude token with Interlude, then reads and writes as that learner (`AsUser`), so the same access rules apply to it. It uses the project's API key only where the rules cannot express the operation, and always filters those calls to the learner as owner.
+
+A note's words live in `notes.text`: typed by the learner, or transcribed by the AI from handwriting or a recording. Everything the AI does with a note starts from that text. Questions across all notes pick the best-matching notes by keyword (BM25) and send those to the model, with citations back to each note.
+
+## AI: bring your own key
+
+Learners add a key in **Settings → AI keys**. Qono checks it with the provider and lists the models it can use, so the list is never out of date. Then the learner picks:
+
+- a model that **writes text**: notes, study guides, flashcards, answers, and reading handwriting and photos (if the model can see images); and
+- a model that **transcribes lectures**: Whisper on OpenAI or Groq, or a Gemini model. Claude can't transcribe, so a Claude user adds a second key for lectures.
+
+The key is saved in the device's keychain (localStorage on the web). Each request to the backend carries it in the `X-Qono-AI` header; the backend uses it for that request only, never stores it, and Encore redacts it from traces. Requests on a learner's own key have no daily limit.
+
+### The server's own AI (optional)
+
+Whoever runs the backend can also give it a key, used for learners who haven't added their own, with daily limits per learner (`study/limits.go`):
+
+| Secret | What it is |
+|---|---|
+| `AIBaseURL`, `AIAPIKey`, `AIModel` | Any OpenAI-compatible server: a provider, or Ollama locally (`http://localhost:11434/v1`) |
+| `AIVisionModel` | A model on that server that reads images; empty turns photos and handwriting off |
+| `TranscribeModel` (+ `TranscribeBaseURL`, `TranscribeAPIKey`) | A Whisper model; empty turns lecture transcription off |
+| `AnthropicAPIKey` | Claude, used when no OpenAI-compatible model is set |
+
+With none of these and no learner key, Qono runs **offline**: flashcards come from definitions in typed notes, study guides reorganise key terms, and questions are answered with the best-matching sentences. Everything still works end to end, more simply.
+
+## Run it locally
+
+You need Go, [Encore](https://encore.dev/docs/install), Node 22, Xcode for iOS, and an Interlude project.
+
+### 1. Interlude
+
+In the Interlude dashboard, create a project, then:
+
+- a **secret key** with the DEVELOPER role (for the backend);
+- a **publishable key** (for the app);
+- under Authentication, switch on **email**, and **Google** and **Apple** if you want them (see below).
+
+Create the tables and access rules. Setting access rules needs the project owner's account, which is why both are asked for:
 
 ```sh
-encore run           # serves on http://localhost:4000, dev dashboard on :9400
+INTERLUDE_PROJECT_ID=... \
+INTERLUDE_API_KEY=il_sk_... \
+INTERLUDE_OWNER_EMAIL=you@example.com \
+INTERLUDE_OWNER_PASSWORD=... \
+go run ./cmd/setup        # safe to run again: adds what is missing
+```
+
+For a local Interlude, add `INTERLUDE_BASE_URL=http://localhost:8080`.
+
+### 2. The backend
+
+Put the backend's secrets in `.secrets.local.cue` (gitignored):
+
+```cue
+InterludeProjectID: "..."
+InterludePublishableKey: "il_pk_..."
+InterludeAPIKey: "il_sk_..."
+InterludeBaseURL: ""          // or http://localhost:8080
+AIBaseURL: ""                 // optional; see above
+AIAPIKey: ""
+AIModel: ""
+AIVisionModel: ""
+TranscribeModel: ""
+TranscribeBaseURL: ""
+TranscribeAPIKey: ""
+AnthropicAPIKey: ""
+```
+
+For a deployed environment, set the same names with `encore secret set --type <env> <Name>`.
+
+```sh
+encore run           # http://localhost:4000
 encore test ./...
 ```
 
-## Mobile
+### 3. The app
 
 ```sh
 cd mobile
 npm install
-npm start            # then press i (iOS) or a (Android)
 ```
 
-The app calls `http://localhost:4000` by default. On an Android emulator or a
-physical device, set the backend address in `mobile/.env.local`:
+Create `mobile/.env.local`:
 
 ```sh
-EXPO_PUBLIC_API_URL=http://10.0.2.2:4000   # Android emulator
-EXPO_PUBLIC_API_URL=http://192.168.x.x:4000 # physical device on your LAN
+EXPO_PUBLIC_API_URL=http://localhost:4000         # Android emulator: http://10.0.2.2:4000
+EXPO_PUBLIC_INTERLUDE_PROJECT_ID=...
+EXPO_PUBLIC_INTERLUDE_PUBLISHABLE_KEY=il_pk_...
+EXPO_PUBLIC_INTERLUDE_URL=                        # only for a local Interlude
+EXPO_PUBLIC_SOURCE_URL=                           # optional: linked from Settings
 ```
 
-After changing any backend endpoint, regenerate the typed client:
+Then run a development build. Skia ink, gesture handling and Google sign-in need native code, so Expo Go is not enough:
 
 ```sh
-cd mobile && npm run gen:client
+npx expo run:ios --device "iPhone 16"    # a simulator; or an iPad, or a plugged-in device
+npx expo run:android
+npx expo start --web                     # the web build, for quick checks
 ```
+
+After changing a backend endpoint, regenerate the app's typed client: `npm run gen:client`.
+
+### Google and Apple sign-in
+
+Both are switched on for the project in Interlude, which checks the ID tokens the app sends.
+
+- **Apple**: iOS only. `app.json` asks for the capability (`usesAppleSignIn`); your Apple Developer team needs Sign in with Apple enabled for the bundle ID.
+- **Google**: create OAuth clients in Google Cloud (a Web client, and an iOS client for iOS), add them to the project in Interlude, and set:
+
+  ```sh
+  EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=....apps.googleusercontent.com
+  EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=....apps.googleusercontent.com
+  EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME=com.googleusercontent.apps....   # the iOS client's reversed ID
+  ```
+
+  then rebuild. Without them, the Google button is hidden.
+
+## Tests
+
+```sh
+go test ./study/generate/ ./study/srs/       # AI, retrieval, scheduling: no services needed
+cd mobile && npm run typecheck
+
+# End to end, against a running backend and Interlude project:
+node scripts/fake-ai.mjs &                   # an instant, free stand-in AI server
+npm run smoke                                # decks, reviews, access between learners
+npm run smoke:notes                          # notes, handwriting, guides, questions, lectures, the bin
+```
+
+`smoke:notes` needs the backend pointed at the fake AI; see the top of `scripts/fake-ai.mjs`.
+
+## Credits
+
+The illustrations come from the "Note taking mobile app" Figma community file the design is based on. Check that file's licence before redistributing them.

@@ -1,85 +1,106 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
 
 import { api } from '../api';
 import { SOURCE_URL } from '../lib/config';
-import { interlude } from '../lib/interlude';
+import { clearKeys, KeySettings, loadKeys, onKeysChange, providers } from '../lib/keys';
 import { useSession } from '../lib/session';
+import { signOutEverywhere } from '../lib/social';
 import { useLoad } from '../lib/useLoad';
-import { Button } from '../ui/Button';
-import { Paper } from '../ui/Paper';
-import { Room } from '../ui/Room';
-import { Body, Display, Em, Eyebrow, Muted } from '../ui/Text';
-import { TopBar } from '../ui/TopBar';
-import { color, font } from '../ui/theme';
+import { IconName, PillButton } from '../ui/Buttons';
+import { Screen, TopBar } from '../ui/Screen';
+import { Label, Muted, Title } from '../ui/Text';
+import { font, useTheme } from '../ui/theme';
 
 export default function Settings() {
+  const t = useTheme();
   const { user } = useSession();
   const allowance = useLoad(() => api.study.GetAllowance(), []);
+  const [keys, setKeys] = useState<KeySettings | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    loadKeys().then(setKeys);
+    return onKeysChange(setKeys);
+  }, []);
+
+  const textKey = keys?.use.text ? keys.keys[keys.use.text] : undefined;
+  const aiLine = textKey
+    ? `${providers.find((p) => p.id === textKey.provider)?.name}: ${textKey.textModel}`
+    : allowance.data?.ai
+      ? `This server’s AI: ${allowance.data.model}`
+      : 'Offline: add a key for the full AI';
+
   return (
-    <Room>
-      <TopBar back="Close" />
-      <Display>
-        Your <Em>account.</Em>
-      </Display>
+    <Screen>
+      <TopBar />
+      <Title>Settings</Title>
 
-      <Paper ruled tilt={-0.8} style={{ gap: 6 }}>
-        <Eyebrow onPaper style={{ height: 34 }}>
-          Signed in as
-        </Eyebrow>
-        <Text style={styles.name}>{user?.displayName || 'Learner'}</Text>
-        <Body onPaper style={{ lineHeight: 30 }}>
-          {user?.email}
-        </Body>
-      </Paper>
+      <View style={[styles.group, { backgroundColor: t.surface }]}>
+        <Text style={[styles.name, { color: t.text }]}>{user?.displayName || 'You'}</Text>
+        <Muted>{user?.email}</Muted>
+      </View>
 
-      {allowance.data && (
-        <View style={styles.panel}>
-          <Row label="Decks made today" value={`${allowance.data.decks_today} of ${allowance.data.daily_limit}`} />
-          <Row label="AI" value={allowance.data.ai ? 'On: Claude writes your decks' : 'Off: decks are made offline'} />
-        </View>
-      )}
+      <Label>AI</Label>
+      <View style={[styles.group, { backgroundColor: t.surface, paddingVertical: 4 }]}>
+        <Item icon="key" label="AI keys" detail={aiLine} onPress={() => router.push('/keys')} />
+      </View>
 
-      <Button
-        variant="ghost"
+      <Label>Notes</Label>
+      <View style={[styles.group, { backgroundColor: t.surface, paddingVertical: 4 }]}>
+        <Item icon="trash" label="Bin" detail="Deleted notes, kept for 30 days" onPress={() => router.push('/bin')} />
+      </View>
+
+      <PillButton
+        kind="ghost"
         label="Sign out"
+        icon="log-out"
         busy={busy}
         onPress={async () => {
           setBusy(true);
-          await interlude.auth.signOut();
+          await clearKeys();
+          await signOutEverywhere();
         }}
       />
 
-      <View style={{ gap: 10, marginTop: 10 }}>
-        <Eyebrow>About</Eyebrow>
+      <View style={{ gap: 8, marginTop: 8 }}>
         <Muted>
-          Qono is free and open source. It runs on Interlude, which keeps your account, decks and photos; only you can
-          see them.
+          Qono is free and open source. Your notes live in your account on Interlude, where only you can read them. AI keys
+          stay on this device{process.env.EXPO_OS === 'web' ? ' (in this browser)' : ''}.
         </Muted>
         {SOURCE_URL && (
           <Pressable onPress={() => Linking.openURL(SOURCE_URL)} accessibilityRole="link">
-            <Text style={styles.link}>Read the source →</Text>
+            <Text style={{ fontFamily: font.uiMedium, color: t.link }}>Read the source</Text>
           </Pressable>
         )}
       </View>
-    </Room>
+    </Screen>
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Item({ icon, label, detail, onPress }: { icon: IconName; label: string; detail?: string; onPress: () => void }) {
+  const t = useTheme();
   return (
-    <View style={styles.row}>
-      <Eyebrow>{label}</Eyebrow>
-      <Body>{value}</Body>
-    </View>
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.item, { opacity: pressed ? 0.6 : 1 }]}>
+      <Feather name={icon} size={20} color={t.text} />
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.itemLabel, { color: t.text }]}>{label}</Text>
+        {detail ? (
+          <Muted style={{ fontSize: 13 }} numberOfLines={1}>
+            {detail}
+          </Muted>
+        ) : null}
+      </View>
+      <Feather name="chevron-right" size={20} color={t.faint} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  name: { fontFamily: font.display, fontSize: 26, color: color.ink, lineHeight: 30 },
-  panel: { borderWidth: 1, borderColor: color.line, borderRadius: 14, backgroundColor: color.raised, padding: 16, gap: 14 },
-  row: { gap: 4 },
-  link: { fontFamily: font.uiMedium, fontSize: 15, color: color.lamp },
+  group: { borderRadius: 20, padding: 18, gap: 4 },
+  name: { fontFamily: font.display, fontSize: 24 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 },
+  itemLabel: { fontFamily: font.uiMedium, fontSize: 16 },
 });

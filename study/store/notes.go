@@ -111,12 +111,22 @@ func (l *Learner) PurgeNote(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	if err := l.purgeContents(ctx, note); err != nil {
+		return err
+	}
+	return notFound(l.as.Table(NotesTable).Delete(ctx, id))
+}
+
+// purgeContents deletes what belongs to a note: its pages, chat and
+// recording. It uses only the API key, filtered to the note's owner, so it
+// also serves EmptyBins, which runs with no learner signed in.
+func (l *Learner) purgeContents(ctx context.Context, note *Note) error {
 	for _, table := range []string{PagesTable, MessagesTable} {
-		if err := l.deleteMine(ctx, table, "note_id", id); err != nil {
+		if err := l.deleteMine(ctx, table, "note_id", note.ID); err != nil {
 			return err
 		}
 	}
-	if err := l.unlinkDecks(ctx, id); err != nil {
+	if err := l.unlinkDecks(ctx, note.ID); err != nil {
 		return err
 	}
 	if note.AudioFileID != "" {
@@ -124,7 +134,7 @@ func (l *Learner) PurgeNote(ctx context.Context, id string) error {
 			return fmt.Errorf("deleting the recording: %w", err)
 		}
 	}
-	return notFound(l.as.Table(NotesTable).Delete(ctx, id))
+	return nil
 }
 
 // unlinkDecks clears note_id on the learner's decks made from a note.
@@ -142,23 +152,33 @@ func (l *Learner) unlinkDecks(ctx context.Context, noteID string) error {
 	return err
 }
 
-// binRetention is how long a note stays in the bin before EmptyBin deletes
-// it for good.
-const binRetention = 30 * 24 * time.Hour
+// BinRetention is how long a note stays in the bin before EmptyBins
+// deletes it for good.
+const BinRetention = 30 * 24 * time.Hour
 
-// OldBinNotes returns the IDs of the learner's notes that have been in the
-// bin longer than binRetention.
-func (l *Learner) OldBinNotes(ctx context.Context, now time.Time) ([]string, error) {
-	rows, err := l.as.Table(NotesTable).List(ctx, &interlude.ListOptions{
-		Filters: []interlude.Filter{{Column: "deleted_at", Op: interlude.OpLt, Value: now.Add(-binRetention).UTC().Format(time.RFC3339)}},
-		Limit:   100,
+// EmptyBins deletes, for good, up to limit notes that have been in a bin
+// longer than BinRetention, across all learners. It runs on a schedule, with
+// the API key; each note's contents are deleted filtered to its owner.
+// It returns how many notes it deleted.
+func (s *Store) EmptyBins(ctx context.Context, now time.Time, limit int) (int, error) {
+	rows, err := s.server.Table(NotesTable).List(ctx, &interlude.ListOptions{
+		Filters: []interlude.Filter{{Column: "deleted_at", Op: interlude.OpLt, Value: now.Add(-BinRetention).UTC().Format(time.RFC3339)}},
+		Limit:   limit,
 	})
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	ids := make([]string, len(rows))
-	for i, r := range rows {
-		ids[i] = str(r["id"])
+	done := 0
+	for _, r := range rows {
+		note := noteFrom(r)
+		owner := &Learner{ID: str(r["owner_id"]), s: s}
+		if err := owner.purgeContents(ctx, note); err != nil {
+			return done, fmt.Errorf("emptying note %s: %w", note.ID, err)
+		}
+		if err := s.server.Table(NotesTable).Delete(ctx, note.ID); err != nil {
+			return done, fmt.Errorf("deleting note %s: %w", note.ID, err)
+		}
+		done++
 	}
-	return ids, nil
+	return done, nil
 }

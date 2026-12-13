@@ -1,18 +1,19 @@
 {
   "expo": {
-    "name": "qono",
+    "name": "Qono",
     "slug": "qono",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.qono.mobile"
+      "bundleIdentifier": "app.qono.mobile",
+      "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0d0b10",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -30,9 +31,12 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0d0b10",
+          "backgroundColor": "#FFFFFF",
           "image": "./assets/splash-icon.png",
-          "imageWidth": 140
+          "imageWidth": 140,
+          "dark": {
+            "backgroundColor": "#0E0E0E"
+          }
         }
       ],
       [
@@ -42,10 +46,15 @@
           "cameraPermission": "Qono photographs a page of your notes to make flashcards from it."
         }
       ],
-      "expo-audio",
-      "@react-native-google-signin/google-signin"
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Qono records lectures so it can write them out for you."
+        }
+      ],
+      "expo-apple-authentication"
     ],
     "scheme": "qono",
-    "backgroundColor": "#0d0b10"
+    "backgroundColor": "#FFFFFF"
   }
 }

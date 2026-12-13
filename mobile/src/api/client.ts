@@ -39,28 +39,12 @@ export default class Client {
 
 
     /**
-     * @deprecated This constructor is deprecated, and you should move to using BaseURL with an Options object
-     */
-    constructor(target: string, token?: string)
-
-    /**
      * Creates a Client for calling the public and authenticated APIs of your Encore application.
      *
      * @param target  The target which the client should be configured to use. See Local and Environment for options.
      * @param options Options for the client
      */
-    constructor(target: BaseURL, options?: ClientOptions)
-    constructor(target: string | BaseURL = "prod", options?: string | ClientOptions) {
-
-        // Convert the old constructor parameters to a BaseURL object and a ClientOptions object
-        if (!target.startsWith("http://") && !target.startsWith("https://")) {
-            target = Environment(target)
-        }
-
-        if (typeof options === "string") {
-            options = { auth: options }
-        }
-
+    constructor(target: BaseURL, options?: ClientOptions) {
         this.target = target
         this.options = options ?? {}
         const base = new BaseClient(this.target, this.options)
@@ -96,13 +80,11 @@ export interface ClientOptions {
     requestInit?: Omit<RequestInit, "headers"> & { headers?: Record<string, string> }
 
     /**
-     * Allows you to set the auth token to be used for each request
-     * either by passing in a static token string or by passing in a function
-     * which returns the auth token.
-     *
-     * These tokens will be sent as bearer tokens in the Authorization header.
+     * Allows you to set the authentication data to be used for each
+     * request either by passing in a static object or by passing in
+     * a function which returns a new object for each request.
      */
-    auth?: string | AuthDataGenerator
+    auth?: study.AuthParams | AuthDataGenerator
 }
 
 /**
@@ -137,18 +119,20 @@ export namespace health {
 }
 
 /**
- * Package study is Qono's backend: it turns a learner's notes into a deck
- * with AI, schedules their reviews, and explains cards they get stuck on.
+ * Package study is Qono's backend: the AI behind a learner's notes. It
+ * reads handwriting and lectures into text, writes study guides, answers
+ * questions from the notes, makes flashcard decks and quizzes, and schedules
+ * reviews.
  * 
  * Learners sign in on the phone with Interlude; the app sends their access
  * token here. Everything this service reads or writes for a learner goes
  * through Interlude as that learner, so each table's access rules, not this
  * code, are what keep one learner out of another's decks.
  * 
- * Layout: service.go (setup), auth.go (who is calling), decks.go and
- * cards.go (endpoints), types.go (requests and responses). Subpackages hold
- * the parts with no Encore in them: store (Interlude), generate (AI) and
- * srs (the review schedule).
+ * Layout: service.go (setup), auth.go (who is calling), limits.go (daily AI
+ * limits), notes.go, decks.go and cards.go (endpoints), types.go (requests
+ * and responses). Subpackages hold the parts with no Encore in them: store
+ * (Interlude), generate (AI) and srs (the review schedule).
  */
 export namespace study {
     /**
@@ -156,12 +140,83 @@ export namespace study {
      */
     export interface Allowance {
         "decks_today": number
+        /**
+         * DailyLimit is 0 when there is no limit: on the learner's own key, or
+         * offline.
+         */
         "daily_limit": number
+
+        /**
+         * OwnKey is whether the learner's own key writes text.
+         */
+        "own_key": boolean
+
+        /**
+         * Model names the AI model, or "offline".
+         */
+        model: string
+
+        /**
+         * Vision is whether photos and handwriting can be read.
+         */
+        vision: boolean
+
+        /**
+         * Transcription is whether lectures can be transcribed.
+         */
+        transcription: boolean
+
         /**
          * AI is false when the server runs without an AI key: decks come from
          * the offline generator, and photos and explanations are unavailable.
          */
         ai: boolean
+    }
+
+    /**
+     * AnswerSource is a note an answer drew on.
+     */
+    export interface AnswerSource {
+        id: string
+        title: string
+    }
+
+    /**
+     * AskParams is a question about the learner's notes.
+     */
+    export interface AskParams {
+        question: string
+        /**
+         * NoteID limits the question to one note. Empty asks all of them.
+         */
+        "note_id": string
+    }
+
+    /**
+     * AskResponse is an answer and the notes it drew on.
+     */
+    export interface AskResponse {
+        answer: string
+        sources: AnswerSource[]
+        by: string
+    }
+
+    /**
+     * AuthParams is what the app sends with every request.
+     */
+    export interface AuthParams {
+        /**
+         * Authorization is "Bearer <the learner's Interlude access token>".
+         */
+        Authorization: string
+
+        /**
+         * AIKeys is the learner's own AI keys, if they brought any: base64 of the
+         * JSON {"text": Key, "speech": Key}, either part optional. The keys live
+         * on the learner's device; they are used for this request only and never
+         * stored or logged.
+         */
+        AIKeys: string
     }
 
     /**
@@ -176,9 +231,23 @@ export namespace study {
     }
 
     /**
-     * CreateDeckParams is either typed notes or a page photo.
+     * CheckKeyParams is a key a learner wants to use.
+     */
+    export interface CheckKeyParams {
+        provider: string
+        key: string
+    }
+
+    /**
+     * CreateDeckParams is typed notes, a page photo, or one of the learner's
+     * notes: exactly one of them.
      */
     export interface CreateDeckParams {
+        /**
+         * NoteID is one of the learner's notes.
+         */
+        "note_id": string
+
         /**
          * Notes is typed or pasted notes.
          */
@@ -229,6 +298,42 @@ export namespace study {
     }
 
     /**
+     * KeyModels is what a key can do: the models for writing text and for
+     * transcribing recordings, suggested one first.
+     */
+    export interface KeyModels {
+        text: string[]
+        speech: string[]
+    }
+
+    /**
+     * NoteText is a note's words after transcription.
+     */
+    export interface NoteText {
+        text: string
+        /**
+         * By names what transcribed it.
+         */
+        by: string
+    }
+
+    /**
+     * PageImage is one page, as a base64 PNG or JPEG.
+     */
+    export interface PageImage {
+        data: string
+        "media_type": string
+    }
+
+    /**
+     * ReadHandwritingParams carries a handwritten note's pages as images, drawn
+     * by the app from the note's ink.
+     */
+    export interface ReadHandwritingParams {
+        pages: PageImage[]
+    }
+
+    /**
      * ReviewParams is the learner's grade for a card.
      */
     export interface ReviewParams {
@@ -238,20 +343,56 @@ export namespace study {
         grade: string
     }
 
+    /**
+     * StudyGuide is a note's study guide, in Markdown.
+     */
+    export interface StudyGuide {
+        guide: string
+        by: string
+    }
+
     export class ServiceClient {
         private baseClient: BaseClient
 
         constructor(baseClient: BaseClient) {
             this.baseClient = baseClient
+            this.Ask = this.Ask.bind(this)
+            this.CheckKey = this.CheckKey.bind(this)
             this.CreateDeck = this.CreateDeck.bind(this)
             this.DeleteDeck = this.DeleteDeck.bind(this)
+            this.DeleteNote = this.DeleteNote.bind(this)
             this.ExplainCard = this.ExplainCard.bind(this)
             this.GetAllowance = this.GetAllowance.bind(this)
+            this.ReadHandwriting = this.ReadHandwriting.bind(this)
             this.ReviewCard = this.ReviewCard.bind(this)
+            this.TranscribeLecture = this.TranscribeLecture.bind(this)
+            this.WriteStudyGuide = this.WriteStudyGuide.bind(this)
         }
 
         /**
-         * CreateDeck makes a deck from the learner's notes or a photo of a page.
+         * Ask answers a question from the learner's notes: one note, or the ones
+         * across all their notes that best match the question.
+         */
+        public async Ask(params: AskParams): Promise<AskResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/ask`, JSON.stringify(params))
+            return await resp.json() as AskResponse
+        }
+
+        /**
+         * CheckKey checks a key a learner wants to bring, and lists the models it
+         * can use. The app calls it when a key is added, and stores the key on the
+         * device only if this succeeds. The key is not stored here.
+         */
+        public async CheckKey(params: CheckKeyParams): Promise<KeyModels> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/ai/keys/check`, JSON.stringify(params))
+            return await resp.json() as KeyModels
+        }
+
+        /**
+         * CreateDeck makes a deck from typed notes, a photo of a page, or one of the
+         * learner's notes.
          * 
          * The deck row is written first, marked building, then its cards and
          * questions, then it is marked ready. The app lists only ready decks, so if
@@ -272,6 +413,14 @@ export namespace study {
         }
 
         /**
+         * DeleteNote deletes a note for good, with its pages, chat and recording.
+         * The app moves notes to the bin itself; this empties them from it.
+         */
+        public async DeleteNote(id: string): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/notes/${encodeURIComponent(id)}`)
+        }
+
+        /**
          * ExplainCard explains a card in other words, with an example.
          */
         public async ExplainCard(id: string, params: ExplainParams): Promise<ExplainResponse> {
@@ -281,13 +430,24 @@ export namespace study {
         }
 
         /**
-         * GetAllowance says how many decks the learner has made today, and whether
-         * AI features are on.
+         * GetAllowance says which AI features the learner has, with their own keys
+         * or the server's, and how many decks they have made today on the server's
+         * key.
          */
         public async GetAllowance(): Promise<Allowance> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/allowance`)
             return await resp.json() as Allowance
+        }
+
+        /**
+         * ReadHandwriting turns a handwritten note's pages into text and stores it as
+         * the note's text, so the AI can study from it and questions can find it.
+         */
+        public async ReadHandwriting(id: string, params: ReadHandwritingParams): Promise<NoteText> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/notes/${encodeURIComponent(id)}/handwriting`, JSON.stringify(params))
+            return await resp.json() as NoteText
         }
 
         /**
@@ -298,6 +458,24 @@ export namespace study {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/cards/${encodeURIComponent(id)}/review`, JSON.stringify(params))
             return await resp.json() as Card
+        }
+
+        /**
+         * TranscribeLecture turns a lecture note's recording into text.
+         */
+        public async TranscribeLecture(id: string): Promise<NoteText> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/notes/${encodeURIComponent(id)}/transcribe`)
+            return await resp.json() as NoteText
+        }
+
+        /**
+         * WriteStudyGuide writes a study guide for a note and stores it on the note.
+         */
+        public async WriteStudyGuide(id: string): Promise<StudyGuide> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/notes/${encodeURIComponent(id)}/guide`)
+            return await resp.json() as StudyGuide
         }
     }
 }
@@ -508,8 +686,8 @@ type CallParameters = Omit<RequestInit, "method" | "body" | "headers"> & {
 
 // AuthDataGenerator is a function that returns a new instance of the authentication data required by this API
 export type AuthDataGenerator = () =>
-  | string
-  | Promise<string | undefined>
+  | study.AuthParams
+  | Promise<study.AuthParams | undefined>
   | undefined;
 
 // A fetcher is the prototype for the inbuilt Fetch function
@@ -555,7 +733,7 @@ class BaseClient {
     }
 
     async getAuthData(): Promise<CallParameters | undefined> {
-        let authData: string | undefined;
+        let authData: study.AuthParams | undefined;
 
         // If authorization data generator is present, call it and add the returned data to the request
         if (this.authGenerator) {
@@ -570,8 +748,10 @@ class BaseClient {
         if (authData) {
             const data: CallParameters = {};
 
-            data.headers = {};
-            data.headers["Authorization"] = "Bearer " + authData;
+            data.headers = makeRecord<string, string>({
+                authorization: authData.Authorization,
+                "x-qono-ai":   authData.AIKeys,
+            });
 
             return data;
         }

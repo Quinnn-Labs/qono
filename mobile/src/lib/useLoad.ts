@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 
 import { message } from './errors';
@@ -16,9 +16,10 @@ type Loaded<T> = {
 /**
  * Loads data when the screen comes into focus, so returning from a study
  * session or a new deck shows fresh counts. Keeps the last good data on
- * screen while reloading.
+ * screen while reloading. With once, it loads when deps change only: for
+ * editors, which own their data while open.
  */
-export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> {
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[], opts: { once?: boolean } = {}): Loaded<T> {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -46,11 +47,15 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> {
     [run],
   );
 
+  const once = !!opts.once;
   useFocusEffect(
     useCallback(() => {
-      fetchNow(false);
-    }, [fetchNow]),
+      if (!once) fetchNow(false);
+    }, [fetchNow, once]),
   );
+  useEffect(() => {
+    if (once) fetchNow(false);
+  }, [fetchNow, once]);
 
   return { data, error, loading: data === undefined && error === null, refreshing, refresh: () => fetchNow(true) };
 }

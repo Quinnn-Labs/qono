@@ -173,7 +173,5 @@ function localDay(d: Date): string {
 
 /** A plain name for what wrote a deck. */
 export function generatorLabel(generator: string): string {
-  if (generator === 'offline') return 'Made offline';
-  if (generator.startsWith('claude-')) return 'Made with Claude';
-  return 'Made by ' + generator;
+  return generator === 'offline' ? 'Made offline' : `Made with ${generator}`;
 }
