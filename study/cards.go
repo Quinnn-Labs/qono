@@ -42,6 +42,10 @@ func (s *Service) ReviewCard(ctx context.Context, id string, p *ReviewParams) (*
 //
 //encore:api auth method=POST path=/cards/:id/explain
 func (s *Service) ExplainCard(ctx context.Context, id string, p *ExplainParams) (*ExplainResponse, error) {
+	b, err := s.ai()
+	if err != nil {
+		return nil, err
+	}
 	l := s.learner()
 	card, err := l.Card(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
@@ -54,19 +58,10 @@ func (s *Service) ExplainCard(ctx context.Context, id string, p *ExplainParams) 
 	if err != nil {
 		return nil, internal("reading the deck", err)
 	}
-	if s.aiEnabled() {
-		used, err := l.GenerationsSince(ctx, store.GenerateExplain, startOfDay(time.Now()))
-		if err != nil {
-			return nil, internal("counting today's explanations", err)
-		}
-		if used >= DailyExplainLimit {
-			return nil, &errs.Error{Code: errs.ResourceExhausted, Message: "that's today's explanations done. Come back tomorrow"}
-		}
-		if err := l.LogGeneration(ctx, store.GenerateExplain); err != nil {
-			return nil, internal("counting the explanation", err)
-		}
+	if err := s.spend(ctx, l, b, store.GenerateExplain); err != nil {
+		return nil, err
 	}
-	text, err := s.gen.Explain(ctx, generate.Explanation{
+	text, err := b.gen.Explain(ctx, generate.Explanation{
 		Front: card.Front, Back: card.Back,
 		DeckTitle: deck.Title, DeckSummary: deck.Summary,
 		LearnerAsked: p.Confusion,

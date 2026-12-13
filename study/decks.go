@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"encore.dev/beta/errs"
 	"encore.dev/rlog"
@@ -13,7 +14,8 @@ import (
 	"encore.app/study/store"
 )
 
-// CreateDeck makes a deck from the learner's notes or a photo of a page.
+// CreateDeck makes a deck from typed notes, a photo of a page, or one of the
+// learner's notes.
 //
 // The deck row is written first, marked building, then its cards and
 // questions, then it is marked ready. The app lists only ready decks, so if
@@ -22,22 +24,36 @@ import (
 //
 //encore:api auth method=POST path=/decks
 func (s *Service) CreateDeck(ctx context.Context, p *CreateDeckParams) (*Deck, error) {
-	if p.PhotoID != "" && !s.aiEnabled() {
-		return nil, generationError(generate.ErrUnavailable)
+	b, err := s.ai()
+	if err != nil {
+		return nil, err
+	}
+	if p.PhotoID != "" && !b.gen.CanSee() {
+		return nil, unavailable("reading photos needs an AI model that sees images, which this server doesn't have. Type your notes instead")
 	}
 	l := s.learner()
 	now := time.Now()
 
-	used, err := l.GenerationsSince(ctx, store.GenerateDeck, startOfDay(now))
-	if err != nil {
-		return nil, internal("counting today's decks", err)
-	}
-	if used >= DailyDeckLimit {
-		return nil, &errs.Error{Code: errs.ResourceExhausted, Message: "that's today's decks done. Come back tomorrow for more"}
-	}
-
 	notes := generate.Notes{Text: strings.TrimSpace(p.Notes), Subject: strings.TrimSpace(p.Subject)}
 	kind := "text"
+	noteID := strings.TrimSpace(p.NoteID)
+	if noteID != "" {
+		note, err := l.Note(ctx, noteID)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, &errs.Error{Code: errs.NotFound, Message: "no such note"}
+		}
+		if err != nil {
+			return nil, internal("reading the note", err)
+		}
+		if utf8.RuneCountInString(strings.TrimSpace(note.Text)) < minNotesChars {
+			return nil, invalid("this note needs more words before Qono can make cards from it")
+		}
+		notes.Text = clipRunes(note.Text, maxNotesChars)
+		if notes.Subject == "" {
+			notes.Subject = note.Title
+		}
+		kind = "note"
+	}
 	if p.PhotoID != "" {
 		kind = "photo"
 		photo, err := l.Photo(ctx, strings.TrimSpace(p.PhotoID))
@@ -49,13 +65,13 @@ func (s *Service) CreateDeck(ctx context.Context, p *CreateDeckParams) (*Deck, e
 		case err != nil:
 			return nil, internal("fetching the photo", err)
 		}
-		notes.Image, notes.ImageMediaType = photo.Bytes, photo.ContentType
+		notes.Image = &generate.Image{Bytes: photo.Bytes, MediaType: photo.ContentType}
 	}
 
-	if err := l.LogGeneration(ctx, store.GenerateDeck); err != nil {
-		return nil, internal("counting the deck", err)
+	if err := s.spend(ctx, l, b, store.GenerateDeck); err != nil {
+		return nil, err
 	}
-	made, err := s.gen.Deck(ctx, notes)
+	made, err := b.gen.Deck(ctx, notes)
 	if err != nil {
 		return nil, generationError(err)
 	}
@@ -63,7 +79,7 @@ func (s *Service) CreateDeck(ctx context.Context, p *CreateDeckParams) (*Deck, e
 	deck, err := l.CreateDeck(ctx, store.NewDeck{
 		Title: made.Title, Subject: made.Subject, Summary: made.Summary,
 		SourceKind: kind, SourceText: notes.Text, SourceFileID: strings.TrimSpace(p.PhotoID),
-		Generator: s.gen.Name(),
+		Generator: b.gen.Name(), NoteID: noteID,
 	})
 	if err != nil {
 		return nil, internal("saving the deck", err)
@@ -103,23 +119,34 @@ func (s *Service) DeleteDeck(ctx context.Context, id string) error {
 	return nil
 }
 
-// GetAllowance says how many decks the learner has made today, and whether
-// AI features are on.
+// GetAllowance says which AI features the learner has, with their own keys
+// or the server's, and how many decks they have made today on the server's
+// key.
 //
 //encore:api auth method=GET path=/allowance
 func (s *Service) GetAllowance(ctx context.Context) (*Allowance, error) {
-	used, err := s.learner().GenerationsSince(ctx, store.GenerateDeck, startOfDay(time.Now()))
+	b, err := s.ai()
 	if err != nil {
-		return nil, internal("counting today's decks", err)
+		return nil, err
 	}
-	return &Allowance{DecksToday: used, DailyLimit: DailyDeckLimit, AI: s.aiEnabled()}, nil
-}
-
-// aiEnabled reports whether decks come from Claude rather than the offline
-// generator.
-func (s *Service) aiEnabled() bool {
-	_, offline := s.gen.(generate.Offline)
-	return !offline
+	used, limit := 0, dailyLimits[store.GenerateDeck]
+	switch {
+	case b.own || b.offline():
+		limit = 0 // unlimited
+	default:
+		if used, err = s.learner().GenerationsSince(ctx, store.GenerateDeck, startOfDay(time.Now())); err != nil {
+			return nil, internal("counting today's decks", err)
+		}
+	}
+	return &Allowance{
+		DecksToday:    used,
+		DailyLimit:    limit,
+		AI:            !b.offline(),
+		OwnKey:        b.own,
+		Model:         b.gen.Name(),
+		Vision:        b.gen.CanSee(),
+		Transcription: b.speech != nil,
+	}, nil
 }
 
 // discard removes a deck whose generation failed. It runs on its own
@@ -135,13 +162,21 @@ func (s *Service) discard(l *store.Learner, deckID string) {
 func generationError(err error) error {
 	switch {
 	case errors.Is(err, generate.ErrUnavailable):
-		return &errs.Error{Code: errs.FailedPrecondition, Message: "reading photos needs AI, which this server has turned off. Type your notes instead"}
+		return unavailable("this needs AI, which this server has turned off")
 	case errors.Is(err, generate.ErrNothingToStudy):
 		return invalid("couldn't find anything to study there. Try clearer notes or a sharper photo")
 	case errors.Is(err, generate.ErrDeclined):
 		return invalid("the AI couldn't work with these notes. Try different ones")
+	case errors.Is(err, generate.ErrBadKey):
+		return &errs.Error{Code: errs.PermissionDenied, Message: "your AI provider refused the key. Check it in Settings"}
+	case errors.Is(err, generate.ErrRateLimited):
+		return &errs.Error{Code: errs.ResourceExhausted, Message: "your AI provider is turning requests away: too many at once, or the account is out of credit. Try again in a minute"}
 	}
-	return internal("generating the deck", err)
+	return internal("talking to the AI", err)
+}
+
+func unavailable(msg string) error {
+	return &errs.Error{Code: errs.FailedPrecondition, Message: msg}
 }
 
 func internal(what string, err error) error {
@@ -149,7 +184,10 @@ func internal(what string, err error) error {
 	return &errs.Error{Code: errs.Unavailable, Message: "something went wrong " + what + "; try again"}
 }
 
-func startOfDay(t time.Time) time.Time {
-	y, m, d := t.UTC().Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+// clipRunes cuts s to at most n characters.
+func clipRunes(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
 }

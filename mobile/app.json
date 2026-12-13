@@ -41,7 +41,9 @@
           "photosPermission": "Qono reads a photo of your notes to make flashcards from it.",
           "cameraPermission": "Qono photographs a page of your notes to make flashcards from it."
         }
-      ]
+      ],
+      "expo-audio",
+      "@react-native-google-signin/google-signin"
     ],
     "scheme": "qono",
     "backgroundColor": "#0d0b10"

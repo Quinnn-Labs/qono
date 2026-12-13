@@ -1,6 +1,7 @@
 // Command setup prepares an Interlude project for Qono: it creates the
 // tables, sets who may read and write their rows, and lets learners upload
-// page photos. It is safe to run again; it adds what is missing.
+// page photos and lecture recordings. It is safe to run again; it adds what
+// is missing.
 //
 //	INTERLUDE_PROJECT_ID=... \
 //	INTERLUDE_API_KEY=il_sk_... \
@@ -17,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,13 +70,13 @@ func run() error {
 
 	if _, err := owner.Storage.SetAccess(ctx, interlude.StorageAccess{
 		EndUserUploads: true,
-		MaxFileBytes:   store.MaxPhotoBytes,
-		MaxUserBytes:   200 << 20,
-		ContentTypes:   store.PhotoTypes,
+		MaxFileBytes:   store.MaxAudioBytes,
+		MaxUserBytes:   1 << 30,
+		ContentTypes:   append(slices.Clone(store.PhotoTypes), store.AudioTypes...),
 	}); err != nil {
-		return fmt.Errorf("allowing photo uploads: %w", err)
+		return fmt.Errorf("allowing uploads: %w", err)
 	}
-	fmt.Println("storage: learners may upload page photos")
+	fmt.Println("storage: learners may upload page photos and lecture recordings")
 	return nil
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -69,12 +70,17 @@ type NewDeck struct {
 	SourceText              string
 	SourceFileID            string
 	Generator               string
+	NoteID                  string
 }
 
 // Generation kinds, as logged in the generations table.
 const (
-	GenerateDeck    = "deck"
-	GenerateExplain = "explain"
+	GenerateDeck        = "deck"
+	GenerateExplain     = "explain"
+	GenerateGuide       = "guide"
+	GenerateAsk         = "ask"
+	GenerateHandwriting = "handwriting"
+	GenerateTranscribe  = "transcribe"
 )
 
 // LogGeneration records that the learner asked for an AI generation. It is
@@ -114,6 +120,7 @@ func (l *Learner) CreateDeck(ctx context.Context, d NewDeck) (*Deck, error) {
 		"source_file_id": nullIfEmpty(d.SourceFileID),
 		"generator":      d.Generator,
 		"status":         StatusBuilding,
+		"note_id":        nullIfEmpty(d.NoteID),
 	})
 	if err != nil {
 		return nil, err
@@ -239,34 +246,55 @@ func (l *Learner) DeleteDeck(ctx context.Context, deckID string) error {
 	if _, err := l.Deck(ctx, deckID); err != nil {
 		return err
 	}
-	mine := []interlude.Filter{
-		{Column: "deck_id", Op: interlude.OpEq, Value: deckID},
-		{Column: "owner_id", Op: interlude.OpEq, Value: l.ID},
-	}
 	for _, table := range []string{ReviewsTable, QuestionsTable, CardsTable} {
-		t := l.s.server.Table(table)
-		sum, err := t.Summarize(ctx, &interlude.SummarizeOptions{Filters: mine})
-		if err != nil {
-			return fmt.Errorf("counting %s: %w", table, err)
-		}
-		n := 0
-		if len(sum.Groups) > 0 {
-			n = toInt(sum.Groups[0].Value)
-		}
-		if n == 0 {
-			continue
-		}
-		if _, err := t.DeleteMatching(ctx, interlude.MatchingOptions{Filters: mine, Expected: n}); err != nil {
-			return fmt.Errorf("deleting %s: %w", table, err)
+		if err := l.deleteMine(ctx, table, "deck_id", deckID); err != nil {
+			return err
 		}
 	}
 	return notFound(l.as.Table(DecksTable).Delete(ctx, deckID))
 }
 
+// deleteMine deletes the learner's rows in table whose column equals value.
+//
+// End users may not delete many rows at once, so this uses the API key,
+// always filtered to the learner as owner, and deletes only if the filter
+// matches exactly as many rows as it just counted. Callers check, as the
+// learner, that the parent row is theirs first.
+func (l *Learner) deleteMine(ctx context.Context, table, column, value string) error {
+	mine := []interlude.Filter{
+		{Column: column, Op: interlude.OpEq, Value: value},
+		{Column: "owner_id", Op: interlude.OpEq, Value: l.ID},
+	}
+	t := l.s.server.Table(table)
+	n, err := count(ctx, t, mine)
+	if err != nil {
+		return fmt.Errorf("counting %s: %w", table, err)
+	}
+	if n == 0 {
+		return nil
+	}
+	if _, err := t.DeleteMatching(ctx, interlude.MatchingOptions{Filters: mine, Expected: n}); err != nil {
+		return fmt.Errorf("deleting %s: %w", table, err)
+	}
+	return nil
+}
+
+func count(ctx context.Context, t *interlude.Table, filters []interlude.Filter) (int, error) {
+	sum, err := t.Summarize(ctx, &interlude.SummarizeOptions{Filters: filters})
+	if err != nil {
+		return 0, err
+	}
+	if len(sum.Groups) == 0 {
+		return 0, nil
+	}
+	return toInt(sum.Groups[0].Value), nil
+}
+
 // ---- Files ----
 
-// Photo is a page photo a learner uploaded.
-type Photo struct {
+// File is a file a learner uploaded: a page photo or a lecture recording.
+type File struct {
+	Name        string
 	ContentType string
 	Bytes       []byte
 }
@@ -274,10 +302,24 @@ type Photo struct {
 // ErrNotAPhoto means the file is not an image Qono can read, or is too big.
 var ErrNotAPhoto = errors.New("the file is not a page photo Qono can read")
 
-// Photo fetches a file the learner uploaded. Reading another learner's file
-// is refused as ErrNotFound: the API key reaches every file in the project,
-// so ownership is checked here, against the uploader Interlude recorded.
-func (l *Learner) Photo(ctx context.Context, fileID string) (*Photo, error) {
+// ErrNotARecording means the file is not audio Qono can transcribe, or is
+// too big.
+var ErrNotARecording = errors.New("the file is not a recording Qono can transcribe")
+
+// Photo fetches a page photo the learner uploaded.
+func (l *Learner) Photo(ctx context.Context, fileID string) (*File, error) {
+	return l.file(ctx, fileID, PhotoTypes, MaxPhotoBytes, ErrNotAPhoto)
+}
+
+// Recording fetches a lecture recording the learner uploaded.
+func (l *Learner) Recording(ctx context.Context, fileID string) (*File, error) {
+	return l.file(ctx, fileID, AudioTypes, MaxAudioBytes, ErrNotARecording)
+}
+
+// file fetches a file the learner uploaded. Another learner's file is
+// refused as ErrNotFound: the API key reaches every file in the project, so
+// ownership is checked here, against the uploader Interlude recorded.
+func (l *Learner) file(ctx context.Context, fileID string, types []string, max int64, wrong error) (*File, error) {
 	obj, err := l.s.server.Storage.Get(ctx, fileID)
 	if err != nil {
 		return nil, notFound(err)
@@ -285,8 +327,8 @@ func (l *Learner) Photo(ctx context.Context, fileID string) (*Photo, error) {
 	if obj.EndUserID != l.ID {
 		return nil, ErrNotFound
 	}
-	if !isPhotoType(obj.ContentType) || obj.SizeBytes > MaxPhotoBytes {
-		return nil, ErrNotAPhoto
+	if !slices.Contains(types, obj.ContentType) || obj.SizeBytes > max {
+		return nil, wrong
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, obj.DownloadURL, nil)
 	if err != nil {
@@ -294,29 +336,36 @@ func (l *Learner) Photo(ctx context.Context, fileID string) (*Photo, error) {
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("downloading the photo: %w", err)
+		return nil, fmt.Errorf("downloading the file: %w", err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("downloading the photo: status %d", res.StatusCode)
+		return nil, fmt.Errorf("downloading the file: status %d", res.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, MaxPhotoBytes+1))
+	body, err := io.ReadAll(io.LimitReader(res.Body, max+1))
 	if err != nil {
-		return nil, fmt.Errorf("downloading the photo: %w", err)
+		return nil, fmt.Errorf("downloading the file: %w", err)
 	}
-	if len(body) > MaxPhotoBytes {
-		return nil, ErrNotAPhoto
+	if int64(len(body)) > max {
+		return nil, wrong
 	}
-	return &Photo{ContentType: obj.ContentType, Bytes: body}, nil
+	return &File{Name: obj.FileName, ContentType: obj.ContentType, Bytes: body}, nil
 }
 
-func isPhotoType(t string) bool {
-	for _, p := range PhotoTypes {
-		if t == p {
-			return true
+// deleteFile deletes a file the learner uploaded. A file that is already
+// gone, or is not theirs, is left alone.
+func (l *Learner) deleteFile(ctx context.Context, fileID string) error {
+	obj, err := l.s.server.Storage.Get(ctx, fileID)
+	if err != nil {
+		if errors.Is(notFound(err), ErrNotFound) {
+			return nil
 		}
+		return err
 	}
-	return false
+	if obj.EndUserID != l.ID {
+		return nil
+	}
+	return l.s.server.Storage.Delete(ctx, fileID)
 }
 
 // ---- Rows to types ----

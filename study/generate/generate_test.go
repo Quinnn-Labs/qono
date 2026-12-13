@@ -57,7 +57,7 @@ func TestOfflineFindsDefinitionsAndBlanks(t *testing.T) {
 }
 
 func TestOfflineCannotReadPhotosOrExplain(t *testing.T) {
-	if _, err := (Offline{}).Deck(context.Background(), Notes{Image: []byte{1}}); !errors.Is(err, ErrUnavailable) {
+	if _, err := (Offline{}).Deck(context.Background(), Notes{Image: &Image{Bytes: []byte{1}, MediaType: "image/png"}}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("photo: err = %v", err)
 	}
 	if _, err := (Offline{}).Explain(context.Background(), Explanation{}); !errors.Is(err, ErrUnavailable) {

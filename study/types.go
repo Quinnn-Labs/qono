@@ -16,16 +16,16 @@ const (
 	maxNotesChars = 40_000
 	maxSubject    = 40
 	maxConfusion  = 300
-	// DailyDeckLimit is how many decks a learner may make per UTC day. Every
-	// deck costs an AI call, and Qono is free.
-	DailyDeckLimit = 20
-	// DailyExplainLimit is how many cards a learner may have explained per
-	// UTC day.
-	DailyExplainLimit = 100
+	maxQuestion   = 1000
+	maxInkPages   = 12
+	maxPageBytes  = 4 << 20
 )
 
-// CreateDeckParams is either typed notes or a page photo.
+// CreateDeckParams is typed notes, a page photo, or one of the learner's
+// notes: exactly one of them.
 type CreateDeckParams struct {
+	// NoteID is one of the learner's notes.
+	NoteID string `json:"note_id"`
 	// Notes is typed or pasted notes.
 	Notes string `json:"notes"`
 	// PhotoID is the storage ID of a page photo the learner uploaded with
@@ -37,12 +37,18 @@ type CreateDeckParams struct {
 
 // Validate runs before CreateDeck.
 func (p *CreateDeckParams) Validate() error {
-	notes, photo := strings.TrimSpace(p.Notes), strings.TrimSpace(p.PhotoID)
+	notes, photo, note := strings.TrimSpace(p.Notes), strings.TrimSpace(p.PhotoID), strings.TrimSpace(p.NoteID)
+	given := 0
+	for _, v := range []string{notes, photo, note} {
+		if v != "" {
+			given++
+		}
+	}
 	switch {
-	case notes == "" && photo == "":
+	case given == 0:
 		return invalid("add some notes or a photo of a page")
-	case notes != "" && photo != "":
-		return invalid("send notes or a photo, not both")
+	case given > 1:
+		return invalid("send one of notes, a photo or a note, not several")
 	case notes != "" && utf8.RuneCountInString(notes) < minNotesChars:
 		return invalid("add a little more to your notes: a sentence or two at least")
 	case utf8.RuneCountInString(notes) > maxNotesChars:
@@ -103,7 +109,17 @@ type ExplainResponse struct {
 // Allowance is what the learner can do today.
 type Allowance struct {
 	DecksToday int `json:"decks_today"`
+	// DailyLimit is 0 when there is no limit: on the learner's own key, or
+	// offline.
 	DailyLimit int `json:"daily_limit"`
+	// OwnKey is whether the learner's own key writes text.
+	OwnKey bool `json:"own_key"`
+	// Model names the AI model, or "offline".
+	Model string `json:"model"`
+	// Vision is whether photos and handwriting can be read.
+	Vision bool `json:"vision"`
+	// Transcription is whether lectures can be transcribed.
+	Transcription bool `json:"transcription"`
 	// AI is false when the server runs without an AI key: decks come from
 	// the offline generator, and photos and explanations are unavailable.
 	AI bool `json:"ai"`
@@ -123,4 +139,98 @@ func cardOut(c *store.Card) *Card {
 
 func invalid(msg string) error {
 	return &errs.Error{Code: errs.InvalidArgument, Message: msg}
+}
+
+// ReadHandwritingParams carries a handwritten note's pages as images, drawn
+// by the app from the note's ink.
+type ReadHandwritingParams struct {
+	Pages []PageImage `json:"pages"`
+}
+
+// PageImage is one page, as a base64 PNG or JPEG.
+type PageImage struct {
+	Data      string `json:"data"`
+	MediaType string `json:"media_type"`
+}
+
+// Validate runs before ReadHandwriting.
+func (p *ReadHandwritingParams) Validate() error {
+	if len(p.Pages) == 0 || len(p.Pages) > maxInkPages {
+		return invalid("send between 1 and 12 pages")
+	}
+	for _, pg := range p.Pages {
+		if pg.MediaType != "image/png" && pg.MediaType != "image/jpeg" {
+			return invalid("pages must be PNG or JPEG")
+		}
+		if len(pg.Data) > maxPageBytes*4/3+4 {
+			return invalid("a page image is too large")
+		}
+	}
+	return nil
+}
+
+// NoteText is a note's words after transcription.
+type NoteText struct {
+	Text string `json:"text"`
+	// By names what transcribed it.
+	By string `json:"by"`
+}
+
+// StudyGuide is a note's study guide, in Markdown.
+type StudyGuide struct {
+	Guide string `json:"guide"`
+	By    string `json:"by"`
+}
+
+// AskParams is a question about the learner's notes.
+type AskParams struct {
+	Question string `json:"question"`
+	// NoteID limits the question to one note. Empty asks all of them.
+	NoteID string `json:"note_id"`
+}
+
+// Validate runs before Ask.
+func (p *AskParams) Validate() error {
+	q := strings.TrimSpace(p.Question)
+	if q == "" {
+		return invalid("ask a question")
+	}
+	if utf8.RuneCountInString(q) > maxQuestion {
+		return invalid("keep the question under 1000 characters")
+	}
+	return nil
+}
+
+// AskResponse is an answer and the notes it drew on.
+type AskResponse struct {
+	Answer  string         `json:"answer"`
+	Sources []AnswerSource `json:"sources"`
+	By      string         `json:"by"`
+}
+
+// AnswerSource is a note an answer drew on.
+type AnswerSource struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// CheckKeyParams is a key a learner wants to use.
+type CheckKeyParams struct {
+	Provider string `json:"provider"`
+	Key      string `json:"key" encore:"sensitive"`
+}
+
+// Validate runs before CheckKey.
+func (p *CheckKeyParams) Validate() error {
+	if strings.TrimSpace(p.Key) == "" || len(p.Key) > 500 {
+		return invalid("paste your API key")
+	}
+	return nil
+}
+
+// KeyModels is what a key can do: the models for writing text and for
+// transcribing recordings, suggested one first.
+type KeyModels struct {
+	Text   []string `json:"text"`
+	Speech []string `json:"speech"`
 }

@@ -1,10 +1,13 @@
-// Package generate turns a learner's notes into a study deck: a title, a
-// short summary, flashcards and a multiple-choice quiz.
+// Package generate is Qono's AI: it turns a learner's notes into decks of
+// flashcards and quizzes, summaries and study guides, answers questions from
+// their notes, and reads handwriting and lectures into text.
 //
-// Two generators implement it. Claude reads text and photos of pages and
-// writes the deck with a language model. Offline needs no key and no network:
-// it cuts definitions and key terms out of typed notes, so the app works end
-// to end for anyone who clones it, and every deck records which one wrote it.
+// AI writes everything with a language model behind the Model interface:
+// any OpenAI-compatible server (Ollama, vLLM, llama.cpp, Groq, Together,
+// OpenRouter: open-weight models such as Llama, Qwen and Gemma) or Claude.
+// Offline needs no model and no network: it cuts definitions out of typed
+// notes and finds passages by keyword, so the app works end to end for
+// anyone who clones it. Everything stored records which one wrote it.
 package generate
 
 import (
@@ -37,15 +40,34 @@ var ErrUnavailable = errors.New("this needs the AI generator, which is not confi
 // ErrNothingToStudy means the notes held nothing a deck could be made from.
 var ErrNothingToStudy = errors.New("could not find anything to study in these notes")
 
+// Image is a picture for a model to read: a page photo or a page of ink.
+type Image struct {
+	Bytes     []byte
+	MediaType string // image/jpeg, image/png, image/webp or image/gif
+}
+
 // Notes is what a learner gave to study from.
 type Notes struct {
-	// Text is typed or pasted notes. Empty when Image is set.
+	// Text is typed notes, or a note's text. Empty when Image is set.
 	Text string
-	// Image is a photo of a page, with its media type (image/jpeg, ...).
-	Image          []byte
-	ImageMediaType string
+	// Image is a photo of a page.
+	Image *Image
 	// Subject is the learner's optional hint, such as "Biology".
 	Subject string
+}
+
+// Source is one note a question may be answered from.
+type Source struct {
+	ID    string
+	Title string
+	Text  string
+}
+
+// Answer is a reply to a question about the learner's notes.
+type Answer struct {
+	Text string
+	// Sources are the IDs of the notes the answer drew on, in order of use.
+	Sources []string
 }
 
 // Deck is a generated deck, before it is stored.
@@ -79,12 +101,25 @@ type Explanation struct {
 	LearnerAsked string // optional: what the learner found confusing
 }
 
-// Generator writes decks and explanations.
+// Generator is everything Qono asks of AI.
 type Generator interface {
-	// Name is recorded on every deck it writes: a model ID, or "offline".
+	// Name is recorded on everything it writes: a model ID, or "offline".
 	Name() string
+	// CanSee reports whether it reads images (photos, handwriting).
+	CanSee() bool
 	Deck(ctx context.Context, notes Notes) (*Deck, error)
 	Explain(ctx context.Context, e Explanation) (string, error)
+	// StudyGuide rewrites a note as a clear study guide, in Markdown.
+	StudyGuide(ctx context.Context, title, text string) (string, error)
+	// Ask answers a question from the given notes only.
+	Ask(ctx context.Context, question string, sources []Source) (*Answer, error)
+	// ReadHandwriting turns pages of handwriting into text.
+	ReadHandwriting(ctx context.Context, pages []Image) (string, error)
+}
+
+// Transcriber turns recorded speech into text.
+type Transcriber interface {
+	Transcribe(ctx context.Context, audio []byte, fileName string) (string, error)
 }
 
 // Normalize trims every field, drops empty or malformed cards and questions,

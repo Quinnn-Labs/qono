@@ -2,6 +2,7 @@ package generate
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,11 +18,15 @@ import (
 //     word.
 //
 // The quiz asks for each definition's term among others from the same notes.
-// It cannot read photos or explain cards; those return ErrUnavailable.
+// Questions are answered with the passages that best match them. It cannot
+// read photos or handwriting, or explain cards; those return ErrUnavailable.
 type Offline struct{}
 
 // Name implements Generator.
 func (Offline) Name() string { return "offline" }
+
+// CanSee implements Generator.
+func (Offline) CanSee() bool { return false }
 
 var (
 	colonDef = regexp.MustCompile(`^([^:]{2,60}):\s+(.{3,})$`)
@@ -34,7 +39,7 @@ type definition struct{ term, meaning string }
 
 // Deck implements Generator.
 func (Offline) Deck(_ context.Context, notes Notes) (*Deck, error) {
-	if len(notes.Image) > 0 {
+	if notes.Image != nil {
 		return nil, ErrUnavailable
 	}
 	var defs []definition
@@ -84,6 +89,59 @@ func (Offline) Deck(_ context.Context, notes Notes) (*Deck, error) {
 // Explain implements Generator.
 func (Offline) Explain(context.Context, Explanation) (string, error) {
 	return "", ErrUnavailable
+}
+
+// ReadHandwriting implements Generator.
+func (Offline) ReadHandwriting(context.Context, []Image) (string, error) {
+	return "", ErrUnavailable
+}
+
+// StudyGuide implements Generator. Without a model it can only reorganise:
+// the note's definitions become a key-terms section and the rest is kept as
+// points.
+func (o Offline) StudyGuide(ctx context.Context, title, text string) (string, error) {
+	d, err := o.Deck(ctx, Notes{Text: text})
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString("## Key terms\n\n")
+	n := 0
+	for _, c := range d.Cards {
+		if term, ok := strings.CutPrefix(c.Front, "What is "); ok {
+			fmt.Fprintf(&b, "- **%s**: %s\n", strings.TrimSuffix(term, "?"), c.Back)
+			n++
+		}
+	}
+	if n == 0 {
+		b.Reset()
+	}
+	b.WriteString("\n## Points to remember\n\n")
+	for _, c := range d.Cards {
+		if strings.HasPrefix(c.Front, "Fill in the blank: ") {
+			fmt.Fprintf(&b, "- %s\n", strings.Replace(strings.TrimPrefix(c.Front, "Fill in the blank: "), "_____", "**"+c.Back+"**", 1))
+		}
+	}
+	return strings.TrimSpace(b.String()), nil
+}
+
+// Ask implements Generator: it quotes the passages that best match the
+// question, from the best-matching notes.
+func (Offline) Ask(_ context.Context, question string, sources []Source) (*Answer, error) {
+	hits := Passages(question, sources, 3)
+	if len(hits) == 0 {
+		return &Answer{Text: "I couldn't find anything about that in your notes."}, nil
+	}
+	var b strings.Builder
+	b.WriteString("Here's what your notes say:\n")
+	var ids []string
+	for _, h := range hits {
+		fmt.Fprintf(&b, "\n“%s” [%d]", h.Text, h.Source+1)
+		if id := sources[h.Source].ID; !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return &Answer{Text: b.String(), Sources: ids}, nil
 }
 
 // cloze blanks the sentence's longest word.

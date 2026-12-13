@@ -1,0 +1,245 @@
+package study
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"encore.dev/beta/errs"
+	"encore.dev/rlog"
+
+	"encore.app/study/generate"
+	"encore.app/study/store"
+)
+
+// The app writes and edits notes itself, through the Interlude SDK, under
+// each table's access rules. These endpoints are the parts that need the AI
+// or the API key.
+
+// askSources is how many notes a question across all notes reads.
+const askSources = 5
+
+// maxSourceChars caps each note's text sent with a question, so five long
+// notes still fit a small open model's context.
+const maxSourceChars = 12_000
+
+// ReadHandwriting turns a handwritten note's pages into text and stores it as
+// the note's text, so the AI can study from it and questions can find it.
+//
+//encore:api auth method=POST path=/notes/:id/handwriting
+func (s *Service) ReadHandwriting(ctx context.Context, id string, p *ReadHandwritingParams) (*NoteText, error) {
+	b, err := s.ai()
+	if err != nil {
+		return nil, err
+	}
+	if !b.gen.CanSee() {
+		return nil, unavailable("reading handwriting needs an AI model that sees images, which this server doesn't have")
+	}
+	l := s.learner()
+	note, err := s.note(ctx, l, id)
+	if err != nil {
+		return nil, err
+	}
+	if note.Kind != store.KindHandwritten {
+		return nil, invalid("only handwritten notes can be read")
+	}
+	pages := make([]generate.Image, len(p.Pages))
+	for i, pg := range p.Pages {
+		data, err := base64.StdEncoding.DecodeString(pg.Data)
+		if err != nil || len(data) > maxPageBytes {
+			return nil, invalid("a page image could not be read")
+		}
+		pages[i] = generate.Image{Bytes: data, MediaType: pg.MediaType}
+	}
+	if err := s.spend(ctx, l, b, store.GenerateHandwriting); err != nil {
+		return nil, err
+	}
+	text, err := b.gen.ReadHandwriting(ctx, pages)
+	if err != nil {
+		return nil, generationError(err)
+	}
+	updated, err := l.SetText(ctx, id, text, b.gen.Name())
+	if err != nil {
+		return nil, internal("saving the text", err)
+	}
+	return &NoteText{Text: updated.Text, By: updated.TextBy}, nil
+}
+
+// TranscribeLecture turns a lecture note's recording into text.
+//
+//encore:api auth method=POST path=/notes/:id/transcribe
+func (s *Service) TranscribeLecture(ctx context.Context, id string) (*NoteText, error) {
+	b, err := s.ai()
+	if err != nil {
+		return nil, err
+	}
+	if b.speech == nil {
+		return nil, unavailable("transcribing lectures needs a speech-to-text model, which this server doesn't have")
+	}
+	l := s.learner()
+	note, err := s.note(ctx, l, id)
+	if err != nil {
+		return nil, err
+	}
+	if note.Kind != store.KindLecture || note.AudioFileID == "" {
+		return nil, invalid("this note has no recording")
+	}
+	rec, err := l.Recording(ctx, note.AudioFileID)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, &errs.Error{Code: errs.NotFound, Message: "the recording is gone"}
+	case errors.Is(err, store.ErrNotARecording):
+		return nil, invalid("this recording is too long to transcribe in one go; keep lectures under 90 minutes")
+	case err != nil:
+		return nil, internal("fetching the recording", err)
+	}
+	if err := s.spend(ctx, l, b, store.GenerateTranscribe); err != nil {
+		return nil, err
+	}
+	text, err := b.speech.Transcribe(ctx, rec.Bytes, rec.Name)
+	if err != nil {
+		return nil, generationError(err)
+	}
+	if strings.TrimSpace(text) == "" {
+		return nil, invalid("couldn't hear any speech in this recording")
+	}
+	updated, err := l.SetText(ctx, id, text, "whisper")
+	if err != nil {
+		return nil, internal("saving the transcript", err)
+	}
+	return &NoteText{Text: updated.Text, By: updated.TextBy}, nil
+}
+
+// WriteStudyGuide writes a study guide for a note and stores it on the note.
+//
+//encore:api auth method=POST path=/notes/:id/guide
+func (s *Service) WriteStudyGuide(ctx context.Context, id string) (*StudyGuide, error) {
+	b, err := s.ai()
+	if err != nil {
+		return nil, err
+	}
+	l := s.learner()
+	note, err := s.note(ctx, l, id)
+	if err != nil {
+		return nil, err
+	}
+	if utf8.RuneCountInString(strings.TrimSpace(note.Text)) < minNotesChars {
+		return nil, invalid(needsWords(note.Kind))
+	}
+	if err := s.spend(ctx, l, b, store.GenerateGuide); err != nil {
+		return nil, err
+	}
+	guide, err := b.gen.StudyGuide(ctx, note.Title, clipRunes(note.Text, maxNotesChars))
+	if err != nil {
+		return nil, generationError(err)
+	}
+	if err := l.SetGuide(ctx, id, guide, b.gen.Name()); err != nil {
+		return nil, internal("saving the study guide", err)
+	}
+	return &StudyGuide{Guide: guide, By: b.gen.Name()}, nil
+}
+
+// Ask answers a question from the learner's notes: one note, or the ones
+// across all their notes that best match the question.
+//
+//encore:api auth method=POST path=/ask
+func (s *Service) Ask(ctx context.Context, p *AskParams) (*AskResponse, error) {
+	b, err := s.ai()
+	if err != nil {
+		return nil, err
+	}
+	l := s.learner()
+	question := strings.TrimSpace(p.Question)
+
+	var notes []*store.Note
+	if noteID := strings.TrimSpace(p.NoteID); noteID != "" {
+		note, err := s.note(ctx, l, noteID)
+		if err != nil {
+			return nil, err
+		}
+		notes = []*store.Note{note}
+	} else {
+		var err error
+		if notes, err = l.Notes(ctx); err != nil {
+			return nil, internal("reading your notes", err)
+		}
+	}
+	all := make([]generate.Source, 0, len(notes))
+	titles := map[string]string{}
+	for _, n := range notes {
+		if strings.TrimSpace(n.Text) == "" {
+			continue
+		}
+		all = append(all, generate.Source{ID: n.ID, Title: titleOr(n.Title), Text: clipRunes(n.Text, maxSourceChars)})
+		titles[n.ID] = titleOr(n.Title)
+	}
+	sources := all
+	if p.NoteID == "" {
+		sources = generate.Rank(question, all, askSources)
+	}
+
+	if err := s.spend(ctx, l, b, store.GenerateAsk); err != nil {
+		return nil, err
+	}
+	ans, err := b.gen.Ask(ctx, question, sources)
+	if err != nil {
+		return nil, generationError(err)
+	}
+	out := &AskResponse{Answer: ans.Text, By: b.gen.Name(), Sources: []AnswerSource{}}
+	logged := make([]store.MessageSource, 0, len(ans.Sources))
+	for _, id := range ans.Sources {
+		out.Sources = append(out.Sources, AnswerSource{ID: id, Title: titles[id]})
+		logged = append(logged, store.MessageSource{ID: id, Title: titles[id]})
+	}
+	if err := l.AddExchange(ctx, strings.TrimSpace(p.NoteID), question, ans.Text, logged, b.gen.Name()); err != nil {
+		// The answer is still worth showing; only the history misses it.
+		rlog.Error("logging a chat exchange", "err", err)
+	}
+	return out, nil
+}
+
+// DeleteNote deletes a note for good, with its pages, chat and recording.
+// The app moves notes to the bin itself; this empties them from it.
+//
+//encore:api auth method=DELETE path=/notes/:id
+func (s *Service) DeleteNote(ctx context.Context, id string) error {
+	err := s.learner().PurgeNote(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return &errs.Error{Code: errs.NotFound, Message: "no such note"}
+	}
+	if err != nil {
+		return internal("deleting the note", err)
+	}
+	return nil
+}
+
+// note reads one of the learner's notes, turning "not found" into a 404.
+func (s *Service) note(ctx context.Context, l *store.Learner, id string) (*store.Note, error) {
+	note, err := l.Note(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, &errs.Error{Code: errs.NotFound, Message: "no such note"}
+	}
+	if err != nil {
+		return nil, internal("reading the note", err)
+	}
+	return note, nil
+}
+
+func needsWords(kind string) string {
+	switch kind {
+	case store.KindHandwritten:
+		return "Qono hasn't read this handwriting yet, or there's too little of it"
+	case store.KindLecture:
+		return "this lecture hasn't been transcribed yet"
+	}
+	return "this note needs a few more sentences first"
+}
+
+func titleOr(t string) string {
+	if strings.TrimSpace(t) == "" {
+		return "Untitled note"
+	}
+	return t
+}

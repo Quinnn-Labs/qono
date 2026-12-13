@@ -5,8 +5,14 @@
   "dependencies": {
     "@expo-google-fonts/bricolage-grotesque": "^0.4.2",
     "@expo-google-fonts/fraunces": "^0.4.2",
+    "@expo-google-fonts/gloock": "^0.4.2",
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",
+    "@expo-google-fonts/roboto": "^0.4.3",
+    "@react-native-google-signin/google-signin": "^17.0.0",
+    "@shopify/react-native-skia": "2.14.0",
     "expo": "~58.1.1",
+    "expo-apple-authentication": "~58.0.3",
+    "expo-audio": "~58.0.12",
     "expo-constants": "~58.0.16",
     "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
@@ -22,6 +28,8 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
+    "react-native-gesture-handler": "~3.3.0",
+    "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
     "react-native-web": "^0.21.4"
@@ -37,7 +45,8 @@
     "web": "expo start --web",
     "gen:client": "cd .. && encore gen client --lang=typescript --env=local --output=mobile/src/api/client.ts",
     "typecheck": "tsc --noEmit",
-    "smoke": "node --env-file=.env.local scripts/smoke.mjs"
+    "smoke": "node --env-file=.env.local scripts/smoke.mjs",
+    "smoke:notes": "node --env-file=.env.local scripts/smoke-notes.mjs"
   },
   "private": true
 }
