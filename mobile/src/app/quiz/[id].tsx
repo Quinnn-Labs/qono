@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -7,6 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { deckQuestions, getDeck } from '../../lib/data';
 import { useLoad } from '../../lib/useLoad';
 import { PillButton } from '../../ui/Buttons';
+import { Illustration } from '../../ui/Illustration';
 import { Screen, TopBar } from '../../ui/Screen';
 import { Body, Display, Muted, Title } from '../../ui/Text';
 import { font, useTheme } from '../../ui/theme';
@@ -15,6 +16,7 @@ const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 export default function Quiz() {
   const t = useTheme();
+  const { width } = useWindowDimensions();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error } = useLoad(async () => ({ deck: await getDeck(id), questions: await deckQuestions(id) }), [id], { once: true });
   const [index, setIndex] = useState(0);
@@ -37,6 +39,7 @@ export default function Quiz() {
     return (
       <Screen footer={<PillButton label="Done" onPress={() => router.back()} />}>
         <TopBar />
+        <Illustration name="trophy" width={Math.min(width - 48, 320)} />
         <Muted>{deck.title}</Muted>
         <Display>
           {score} of {questions.length}.

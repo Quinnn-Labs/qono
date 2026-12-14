@@ -6,7 +6,7 @@ An open-source study app: take notes by typing, writing with Apple Pencil, or re
 - **Study tools on every note.** A study guide, flashcards with spaced repetition, a multiple-choice quiz, and a chat about the note.
 - **Ask across all your notes.** Answers cite the notes they came from.
 - **Bring your own AI key.** OpenAI, Groq, Gemini or Claude. The key stays on your device.
-- **Sign in with Apple, Google or email.**
+- **Sign in with Apple or Google.** (Development builds also offer email, for trying the app without either.)
 
 It is an Expo (React Native) app with an [Encore](https://encore.dev) Go backend, built on [Interlude](https://useinterlude.com) for accounts, data and file storage.
 
@@ -77,7 +77,7 @@ In the Interlude dashboard, create a project, then:
 
 - a **secret key** with the DEVELOPER role (for the backend);
 - a **publishable key** (for the app);
-- under Authentication, switch on **email**, and **Google** and **Apple** if you want them (see below).
+- under Authentication, switch on **Apple** and **Google** (see below), and **email** for development builds and the end-to-end tests.
 
 Create the tables and access rules. Setting access rules needs the project owner's account, which is why both are asked for:
 
@@ -175,4 +175,6 @@ npm run smoke:notes                          # notes, handwriting, guides, quest
 
 ## Credits
 
-The illustrations come from the "Note taking mobile app" Figma community file the design is based on. Check that file's licence before redistributing them.
+`thoughts.png` and `tangle.png` come from the "Note taking mobile app" Figma community file the design is based on. Check that file's licence before redistributing them.
+
+The other illustrations (`idea`, `books`, `trophy`, `brain`) are composed from [Microsoft's Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT licence), recoloured to Qono's palette.

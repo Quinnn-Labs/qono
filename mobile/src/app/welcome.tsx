@@ -3,7 +3,7 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 
 import { device } from '../lib/device';
-import { RoundButton } from '../ui/Buttons';
+import { PillButton } from '../ui/Buttons';
 import { Illustration } from '../ui/Illustration';
 import { Screen } from '../ui/Screen';
 import { Display, Muted } from '../ui/Text';
@@ -29,17 +29,16 @@ export default function Welcome() {
   };
 
   return (
-    <Screen scroll={false}>
+    <Screen scroll={false} footer={<PillButton label="Get started" onPress={go} />}>
       <View style={styles.page}>
         <Illustration name="thoughts" width={Math.min(width - 48, 380)} />
         <View style={styles.words}>
-          <Display style={styles.center}>All thoughts.{'\n'}One place.</Display>
+          <Display style={styles.center}>Study less.{'\n'}Remember more.</Display>
           <Muted style={[styles.center, styles.lede]}>
-            Type it, write it with your pencil, or record the lecture. Qono turns your notes into something you can
-            study.
+            Bring a lecture, a page of handwriting or a photo of your notes. Qono turns it into flashcards, quizzes
+            and study guides, and tells you what to review each day.
           </Muted>
         </View>
-        <RoundButton icon="chevron-right" label="Get started" size={72} onPress={go} />
       </View>
     </Screen>
   );

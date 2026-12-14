@@ -1,10 +1,11 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 
 import { Deck, dueByDeck, generatorLabel, listDecks, progress } from '../../lib/data';
 import { useLoad } from '../../lib/useLoad';
 import { PillButton } from '../../ui/Buttons';
+import { Illustration } from '../../ui/Illustration';
 import { Screen } from '../../ui/Screen';
 import { Display, Label, Muted } from '../../ui/Text';
 import { font, tagColor, useTheme } from '../../ui/theme';
@@ -18,6 +19,7 @@ async function load() {
 /** Flashcard decks, what's due today, and the learner's streak. */
 export default function StudyScreen() {
   const t = useTheme();
+  const { width } = useWindowDimensions();
   const { data, error, refreshing, refresh } = useLoad(load, []);
 
   return (
@@ -37,6 +39,8 @@ export default function StudyScreen() {
 
       {error && <Muted style={{ color: t.danger }}>{error}</Muted>}
       {!data && !error && <ActivityIndicator color={t.text} />}
+
+      {data && data.dueTotal === 0 && <Illustration name="books" width={Math.min(width - 48, 320)} />}
 
       {data && data.decks.length > 0 && (
         <View style={[styles.stats, { backgroundColor: t.surface }]}>

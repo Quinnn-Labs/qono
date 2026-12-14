@@ -7,6 +7,7 @@ import { api } from '../api';
 import { message } from '../lib/errors';
 import { listMessages, Message } from '../lib/notes';
 import { RoundButton } from '../ui/Buttons';
+import { ArtName, Illustration } from '../ui/Illustration';
 import { Markdown } from '../ui/Markdown';
 import { Muted } from '../ui/Text';
 import { font, useTheme } from '../ui/theme';
@@ -15,7 +16,18 @@ import { font, useTheme } from '../ui/theme';
  * A chat with Qono about the learner's notes: one note (noteId) or all of
  * them. Answers cite the notes they came from; tapping one opens it.
  */
-export function Chat({ noteId, suggestions, empty }: { noteId: string | null; suggestions: string[]; empty: string }) {
+export function Chat({
+  noteId,
+  suggestions,
+  empty,
+  art,
+}: {
+  noteId: string | null;
+  suggestions: string[];
+  empty: string;
+  /** An illustration above the empty chat. */
+  art?: ArtName;
+}) {
   const t = useTheme();
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [draft, setDraft] = useState('');
@@ -59,6 +71,7 @@ export function Chat({ noteId, suggestions, empty }: { noteId: string | null; su
         {!messages && !error && <ActivityIndicator color={t.text} />}
         {messages?.length === 0 && (
           <View style={{ gap: 14 }}>
+            {art && <Illustration name={art} width={260} />}
             <Muted>{empty}</Muted>
             {suggestions.map((s) => (
               <Pressable key={s} onPress={() => send(s)} accessibilityRole="button" style={[styles.suggestion, { backgroundColor: t.surface }]}>

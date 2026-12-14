@@ -4,17 +4,18 @@ import { Chat } from '../../notes/Chat';
 import { Screen } from '../../ui/Screen';
 import { Display, Muted } from '../../ui/Text';
 
-/** Ask anything across all your notes. */
+/** Ask anything about what you've studied. */
 export default function AskScreen() {
   return (
     <Screen scroll={false}>
       <View style={{ gap: 4, marginTop: 12 }}>
         <Display>Ask</Display>
-        <Muted>Questions answered from your own notes, with where each answer came from.</Muted>
+        <Muted>Answers from what you've studied, with where each one came from.</Muted>
       </View>
       <View style={{ flex: 1 }}>
         <Chat
           noteId={null}
+          art="brain"
           empty="Ask about anything you've written, typed or recorded."
           suggestions={['What did I learn this week?', 'Explain the hardest idea in my notes', 'Make me a revision plan for my next test']}
         />

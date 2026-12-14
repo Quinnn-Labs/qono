@@ -67,7 +67,7 @@ export default function Settings() {
 
       <View style={{ gap: 8, marginTop: 8 }}>
         <Muted>
-          Qono is free and open source. Your notes live in your account on Interlude, where only you can read them. AI keys
+          Qono is free and open source. Your notes and decks live in your account on Interlude, where only you can read them. AI keys
           stay on this device{process.env.EXPO_OS === 'web' ? ' (in this browser)' : ''}.
         </Muted>
         {SOURCE_URL && (
