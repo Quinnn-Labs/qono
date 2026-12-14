@@ -53,7 +53,11 @@ export class Cancelled extends Error {}
 
 export async function signInWithGoogle(): Promise<void> {
   if (Platform.OS === 'web') {
-    interlude.auth.signInWithGoogle(); // leaves the page and comes back
+    // Leaves the page and comes back to this one. The SDK we pin (0.10) does
+    // not send the current page itself, so say it here; any page on an
+    // allowed site works, and localhost always does. Redundant, and safe to
+    // drop, once interlude-sdk is upgraded past the allowed-sites release.
+    interlude.auth.signInWithGoogle({ redirectTo: window.location.href });
     return;
   }
   const g = nativeGoogle();
