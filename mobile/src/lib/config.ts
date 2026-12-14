@@ -19,8 +19,5 @@ export const INTERLUDE_PUBLISHABLE_KEY = required(
   process.env.EXPO_PUBLIC_INTERLUDE_PUBLISHABLE_KEY,
 );
 
-/** Empty for Interlude itself; set only for a local Interlude. */
-export const INTERLUDE_URL = process.env.EXPO_PUBLIC_INTERLUDE_URL || undefined;
-
 /** Where the app's source code lives, linked from Settings. Optional. */
 export const SOURCE_URL = process.env.EXPO_PUBLIC_SOURCE_URL || undefined;

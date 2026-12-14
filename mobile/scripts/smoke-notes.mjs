@@ -17,11 +17,10 @@ const env = (name, fallback) => {
 }
 const projectId = env("EXPO_PUBLIC_INTERLUDE_PROJECT_ID")
 const publishableKey = env("EXPO_PUBLIC_INTERLUDE_PUBLISHABLE_KEY")
-const baseUrl = process.env.EXPO_PUBLIC_INTERLUDE_URL || undefined
 const api = env("EXPO_PUBLIC_API_URL", "http://localhost:4000")
 const step = (msg) => console.log(`✓ ${msg}`)
 
-const client = createClient({ projectId, publishableKey, baseUrl })
+const client = createClient({ projectId, publishableKey })
 const me = await client.auth.signUp({ email: `notes-${Date.now()}@example.com`, password: "smoke-password-123", displayName: "Noa" })
 const token = await client.auth.getAccessToken()
 const call = async (method, path, body, headers = {}) => {

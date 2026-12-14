@@ -34,9 +34,6 @@ var secrets struct {
 	InterludePublishableKey string
 	// InterludeAPIKey is a DEVELOPER key (il_sk_...).
 	InterludeAPIKey string
-	// InterludeBaseURL is empty for Interlude itself, or a local Interlude
-	// such as http://localhost:8080.
-	InterludeBaseURL string
 
 	// AIBaseURL is an OpenAI-compatible server: a provider such as
 	// https://api.groq.com/openai/v1, or a local one such as Ollama's
@@ -80,9 +77,6 @@ func initService() (*Service, error) {
 		interlude.WithProjectID(secrets.InterludeProjectID),
 		interlude.WithPublishableKey(secrets.InterludePublishableKey),
 		interlude.WithAPIKey(secrets.InterludeAPIKey),
-	}
-	if base := strings.TrimSpace(secrets.InterludeBaseURL); base != "" {
-		opts = append(opts, interlude.WithBaseURL(base))
 	}
 	client := interlude.NewClient(opts...)
 	gen, transcriber := chooseAI()

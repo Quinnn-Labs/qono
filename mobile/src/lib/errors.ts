@@ -14,6 +14,8 @@ export function message(err: unknown): string {
         return 'This account has been switched off.';
       case 'rate_limited':
         return 'Too many tries. Wait a minute, then try again.';
+      case 'provider_unavailable':
+        return 'That sign-in option isn’t switched on yet. Try the other one.';
       case 'network_error':
         return 'Can’t reach the internet. Check your connection.';
       case 'storage_user_full':

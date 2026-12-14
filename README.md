@@ -89,8 +89,6 @@ INTERLUDE_OWNER_PASSWORD=... \
 go run ./cmd/setup        # safe to run again: adds what is missing
 ```
 
-For a local Interlude, add `INTERLUDE_BASE_URL=http://localhost:8080`.
-
 ### 2. The backend
 
 Put the backend's secrets in `.secrets.local.cue` (gitignored):
@@ -99,7 +97,6 @@ Put the backend's secrets in `.secrets.local.cue` (gitignored):
 InterludeProjectID: "..."
 InterludePublishableKey: "il_pk_..."
 InterludeAPIKey: "il_sk_..."
-InterludeBaseURL: ""          // or http://localhost:8080
 AIBaseURL: ""                 // optional; see above
 AIAPIKey: ""
 AIModel: ""
@@ -130,7 +127,6 @@ Create `mobile/.env.local`:
 EXPO_PUBLIC_API_URL=http://localhost:4000         # Android emulator: http://10.0.2.2:4000
 EXPO_PUBLIC_INTERLUDE_PROJECT_ID=...
 EXPO_PUBLIC_INTERLUDE_PUBLISHABLE_KEY=il_pk_...
-EXPO_PUBLIC_INTERLUDE_URL=                        # only for a local Interlude
 EXPO_PUBLIC_SOURCE_URL=                           # optional: linked from Settings
 ```
 

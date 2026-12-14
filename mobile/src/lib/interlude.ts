@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import { createClient } from 'interlude-sdk';
 
-import { INTERLUDE_PROJECT_ID, INTERLUDE_PUBLISHABLE_KEY, INTERLUDE_URL } from './config';
+import { INTERLUDE_PROJECT_ID, INTERLUDE_PUBLISHABLE_KEY } from './config';
 import { device } from './device';
 
 /**
@@ -12,7 +12,6 @@ import { device } from './device';
 export const interlude = createClient({
   projectId: INTERLUDE_PROJECT_ID,
   publishableKey: INTERLUDE_PUBLISHABLE_KEY,
-  baseUrl: INTERLUDE_URL,
   // Sessions live in the device's keychain/keystore. On the web the SDK
   // uses localStorage itself.
   storage: Platform.OS === 'web' ? undefined : device,

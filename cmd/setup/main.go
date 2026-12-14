@@ -11,7 +11,6 @@
 //
 // Creating tables needs the project's API key. Access rules and storage
 // rules need the project owner's account, which is why both are asked for.
-// Set INTERLUDE_BASE_URL to run against a local Interlude.
 package main
 
 import (
@@ -43,9 +42,6 @@ func run() error {
 	defer cancel()
 
 	opts := []interlude.Option{interlude.WithProjectID(env["INTERLUDE_PROJECT_ID"])}
-	if base := os.Getenv("INTERLUDE_BASE_URL"); base != "" {
-		opts = append(opts, interlude.WithBaseURL(base))
-	}
 
 	server := interlude.NewClient(append(opts, interlude.WithAPIKey(env["INTERLUDE_API_KEY"]))...)
 	owner := interlude.NewClient(opts...)

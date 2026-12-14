@@ -6,7 +6,6 @@
 //
 //   EXPO_PUBLIC_INTERLUDE_PROJECT_ID=... \
 //   EXPO_PUBLIC_INTERLUDE_PUBLISHABLE_KEY=il_pk_... \
-//   EXPO_PUBLIC_INTERLUDE_URL=http://localhost:8080 \
 //   EXPO_PUBLIC_API_URL=http://localhost:4000 \
 //   node scripts/smoke.mjs
 import assert from "node:assert/strict"
@@ -19,7 +18,6 @@ const env = (name, fallback) => {
 }
 const projectId = env("EXPO_PUBLIC_INTERLUDE_PROJECT_ID")
 const publishableKey = env("EXPO_PUBLIC_INTERLUDE_PUBLISHABLE_KEY")
-const baseUrl = process.env.EXPO_PUBLIC_INTERLUDE_URL || undefined
 const api = env("EXPO_PUBLIC_API_URL", "http://localhost:4000")
 
 const notes = `# The Cell
@@ -32,7 +30,7 @@ const notes = `# The Cell
 Plant cells also have a rigid cell wall made of cellulose.`
 
 async function learner(label) {
-  const client = createClient({ projectId, publishableKey, baseUrl })
+  const client = createClient({ projectId, publishableKey })
   const email = `smoke-${label}-${Date.now()}@example.com`
   await client.auth.signUp({ email, password: "smoke-password-123", displayName: label })
   const token = await client.auth.getAccessToken()
