@@ -1,13 +1,18 @@
-diff --git a/node_modules/expo-modules-jsi/apple/Package.swift b/node_modules/expo-modules-jsi/apple/Package.swift
-index 8211ef0..986c9c7 100644
---- a/node_modules/expo-modules-jsi/apple/Package.swift
-+++ b/node_modules/expo-modules-jsi/apple/Package.swift
-@@ -164,7 +164,7 @@ let package = Package(
-       path: "Benchmarks",
-     ),
-   ] + testFrameworks.binaryTargets,
--  swiftLanguageModes: [.v6],
-+  swiftLanguageModes: [.v5],
-   cxxLanguageStandard: .cxx20
- )
- 
+diff --git a/node_modules/expo-modules-jsi/apple/Sources/ExpoModulesJSI/Runtime/Values/JavaScriptObject.swift b/node_modules/expo-modules-jsi/apple/Sources/ExpoModulesJSI/Runtime/Values/JavaScriptObject.swift
+index de76b97..78b394d 100644
+--- a/node_modules/expo-modules-jsi/apple/Sources/ExpoModulesJSI/Runtime/Values/JavaScriptObject.swift
++++ b/node_modules/expo-modules-jsi/apple/Sources/ExpoModulesJSI/Runtime/Values/JavaScriptObject.swift
+@@ -941,9 +941,12 @@ private func withEncodedValue(
+     }
+     // The runtime can't be deallocated during a call on its JavaScript thread, so it's borrowed without
+     // a retain.
++    // Wrapped before the isolated closure: Swift 6.3 (Xcode 26.3) treats
++    // building the Slot inside it as sending `slot` across isolation.
++    nonisolated(unsafe) let encodedSlot = JavaScriptValue.Slot(slot)
+     try runtime._withUnsafeGuaranteedRef { runtime in
+       try JavaScriptActor.assumeIsolated {
+-        try encode(JavaScriptValue.Slot(slot), runtime)
++        try encode(encodedSlot, runtime)
+       }
+     }
+     body(slot.pointee)
