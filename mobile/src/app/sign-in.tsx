@@ -15,9 +15,9 @@ import { Display, Muted } from '../ui/Text';
 import { font, useTheme } from '../ui/theme';
 
 /**
- * Signing in: with Apple or Google, nothing else. Development builds also
- * offer email, behind a small link, so the app can be tried where neither
- * provider is set up (Expo Go, a local Interlude); release builds never show it.
+ * Signing in: with Apple or Google, nothing else. The native app never offers
+ * email, in any build. Only the web build in development does, behind a small
+ * link, so the app can be tried in a browser where neither provider is set up.
  */
 export default function SignIn() {
   const t = useTheme();
@@ -102,7 +102,7 @@ export default function SignIn() {
         </Text>
       )}
 
-      {__DEV__ &&
+      {__DEV__ && Platform.OS === 'web' &&
         (devEmail ? (
           <DevEmail busy={busy} run={run} onError={setError} />
         ) : (
@@ -114,7 +114,7 @@ export default function SignIn() {
   );
 }
 
-/** Email and password, for development builds only. */
+/** Email and password, for the web build in development only. */
 function DevEmail({
   busy,
   run,
@@ -142,7 +142,7 @@ function DevEmail({
 
   return (
     <View style={[styles.dev, { borderColor: t.line }]}>
-      <Muted style={{ fontSize: 13 }}>Development only. Release builds sign in with Apple or Google.</Muted>
+      <Muted style={{ fontSize: 13 }}>Development only, on the web. The app signs in with Apple or Google.</Muted>
       <Field
         label="Email"
         value={email}
