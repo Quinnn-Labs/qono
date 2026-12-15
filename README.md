@@ -161,10 +161,6 @@ the platform's native sign-in sheet instead. For Google set
 rebuild. For Apple set `EXPO_PUBLIC_APPLE_NATIVE=1` and list the bundle ID
 under Mobile app identifiers in Interlude.
 
-> **Temporary:** in-app sign-in is in an unreleased `interlude-sdk`, so
-> `mobile/package.json` installs it from `mobile/vendor/`. Once that version
-> is on npm, run `npm install interlude-sdk@latest` and delete `vendor/`.
-
 ## Tests
 
 ```sh
