@@ -142,18 +142,28 @@ After changing a backend endpoint, regenerate the app's typed client: `npm run g
 
 ### Google and Apple sign-in
 
-Both are switched on for the project in Interlude, which checks the ID tokens the app sends.
+Both run through Interlude, on its shared Google and Apple apps, so Qono
+needs no client IDs. In the Interlude dashboard, on the project's
+Authentication screen:
 
-- **Apple**: iOS only. `app.json` asks for the capability (`usesAppleSignIn`); your Apple Developer team needs Sign in with Apple enabled for the bundle ID.
-- **Google**: create OAuth clients in Google Cloud (a Web client, and an iOS client for iOS), add them to the project in Interlude, and set:
+1. switch on **Google** and **Apple**, leaving "Use your own app" off;
+2. under **Allowed sites**, add `qono://` (the app's link), and `exp://` to
+   try it in Expo Go.
 
-  ```sh
-  EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=....apps.googleusercontent.com
-  EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=....apps.googleusercontent.com
-  EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME=com.googleusercontent.apps....   # the iOS client's reversed ID
-  ```
+The sign-in opens in the system's sign-in browser and comes back to
+`qono://auth`, protected by PKCE (Interlude ADR-0052). It works in Expo Go,
+in development builds and on Android.
 
-  then rebuild. Without them, the Google button is hidden.
+**Optional, your own apps.** A fork with its own Google or Apple app can use
+the platform's native sign-in sheet instead. For Google set
+`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and
+`EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME` (the iOS client's reversed ID) and
+rebuild. For Apple set `EXPO_PUBLIC_APPLE_NATIVE=1` and list the bundle ID
+under Mobile app identifiers in Interlude.
+
+> **Temporary:** in-app sign-in is in an unreleased `interlude-sdk`, so
+> `mobile/package.json` installs it from `mobile/vendor/`. Once that version
+> is on npm, run `npm install interlude-sdk@latest` and delete `vendor/`.
 
 ## Tests
 

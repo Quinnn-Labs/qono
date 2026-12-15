@@ -52,9 +52,9 @@ export default function SignIn() {
     google
       ? run('google', signInWithGoogle)
       : setError(
-          Platform.OS === 'web'
-            ? 'Google sign-in isn’t switched on for this site yet.'
-            : 'Google sign-in needs the Qono app build. It isn’t available in Expo Go.',
+          // Only the web can get here: on phones, Google always runs through
+          // Interlude's in-app sign-in.
+          'Google sign-in isn’t switched on for this site yet.',
         );
 
   return (
