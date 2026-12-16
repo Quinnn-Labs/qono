@@ -189,7 +189,7 @@ function Cards({ note, decks }: { note: Note; decks: Record<string, unknown>[] }
     setBusy(true);
     setError(null);
     try {
-      const deck = await api.study.CreateDeck({ note_id: note.id, notes: '', photo_id: '', subject: '' });
+      const deck = await api.study.CreateDeck({ note_id: note.id, notes: '', photo_id: '', subject: '', subject_id: '' });
       router.push({ pathname: '/deck/[id]', params: { id: deck.id, fresh: '1' } });
     } catch (err) {
       setError(message(err));

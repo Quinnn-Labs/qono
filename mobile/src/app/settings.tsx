@@ -48,6 +48,11 @@ export default function Settings() {
         <Item icon="key" label="AI keys" detail={aiLine} onPress={() => router.push('/keys')} />
       </View>
 
+      <Label>Studying</Label>
+      <View style={[styles.group, { backgroundColor: t.surface, paddingVertical: 4 }]}>
+        <Item icon="zap" label="Daily goal and reminders" detail="Cards a day, and a nudge to review" onPress={() => router.push('/goal')} />
+      </View>
+
       <Label>Notes</Label>
       <View style={[styles.group, { backgroundColor: t.surface, paddingVertical: 4 }]}>
         <Item icon="trash" label="Bin" detail="Deleted notes, kept for 30 days" onPress={() => router.push('/bin')} />

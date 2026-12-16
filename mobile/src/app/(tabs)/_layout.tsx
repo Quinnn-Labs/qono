@@ -11,13 +11,17 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: t.text,
         tabBarInactiveTintColor: t.faint,
-        tabBarStyle: { backgroundColor: t.bg, borderTopColor: t.line },
+        tabBarStyle: { backgroundColor: t.surface, borderTopColor: t.line },
         tabBarLabelStyle: { fontFamily: font.uiMedium, fontSize: 12 },
         sceneStyle: { backgroundColor: t.bg },
       }}
     >
       <Tabs.Screen
         name="index"
+        options={{ title: 'Desk', tabBarIcon: ({ color, size }) => <Feather name="home" color={color as string} size={size} /> }}
+      />
+      <Tabs.Screen
+        name="notes"
         options={{ title: 'Notes', tabBarIcon: ({ color, size }) => <Feather name="edit-3" color={color as string} size={size} /> }}
       />
       <Tabs.Screen

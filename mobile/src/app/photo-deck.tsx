@@ -52,7 +52,7 @@ export default function PhotoDeck() {
       const jpeg = blob.type === 'image/jpeg' ? blob : new Blob([blob], { type: 'image/jpeg' });
       const file = await interlude.storage.upload(jpeg, { fileName: 'page.jpg' });
       setStage('Reading the page');
-      const deck = await api.study.CreateDeck({ photo_id: file.id, notes: '', note_id: '', subject: subject.trim() });
+      const deck = await api.study.CreateDeck({ photo_id: file.id, notes: '', note_id: '', subject: subject.trim(), subject_id: '' });
       router.replace({ pathname: '/deck/[id]', params: { id: deck.id, fresh: '1' } });
     } catch (err) {
       setStage(null);

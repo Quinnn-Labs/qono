@@ -147,7 +147,20 @@ export function PillButton({
 }
 
 /** A small rounded choice, for filters and options. */
-export function Chip({ label, on, onPress, icon }: { label: string; on: boolean; onPress: () => void; icon?: IconName }) {
+export function Chip({
+  label,
+  on,
+  onPress,
+  icon,
+  dot,
+}: {
+  label: string;
+  on: boolean;
+  onPress: () => void;
+  icon?: IconName;
+  /** A colour dot before the label: a subject's colour. */
+  dot?: string;
+}) {
   const t = useTheme();
   return (
     <Pressable
@@ -162,8 +175,11 @@ export function Chip({ label, on, onPress, icon }: { label: string; on: boolean;
         height: 36,
         borderRadius: 18,
         backgroundColor: on ? t.button : t.surface,
+        borderWidth: 1,
+        borderColor: on ? t.button : t.line,
       }}
     >
+      {dot && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />}
       {icon && <Feather name={icon} size={14} color={on ? t.onButton : t.text} />}
       <Text style={{ fontFamily: font.uiMedium, fontSize: 14, color: on ? t.onButton : t.text }}>{label}</Text>
     </Pressable>

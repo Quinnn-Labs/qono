@@ -1,8 +1,12 @@
 # Qono
 
-An open-source study app: take notes by typing, writing with Apple Pencil, or recording a lecture, and Qono turns them into study guides, flashcards, quizzes and answers to your questions.
+An open-source study app: take notes by typing, writing with Apple Pencil, recording a lecture or importing slides, and Qono turns them into study guides, flashcards, quizzes and answers to your questions.
 
-- **Notes, three ways.** Typed notes with headings, checklists and lists. Handwritten notes on lined, grid or dotted pages, with pressure-sensitive ink and Pencil-only drawing on iPad. Lecture recordings, transcribed.
+- **A study desk.** Today's goal and streak, your subjects as notebooks, and your latest notes, in a warm paper look with a dark mode.
+- **Notes, four ways.** Typed notes with headings, checklists and lists. Handwritten notes on lined, grid or dotted pages, with pressure-sensitive ink and Pencil-only drawing on iPad. Lecture recordings, transcribed. PDFs and PowerPoint slides, imported as notes with their speaker notes.
+- **Subjects.** File notes and decks under a subject for each course, and review one subject's cards at a time.
+- **A daily goal and streaks.** Pick how many cards to review a day, watch the week fill up, and get a daily reminder if you want one.
+- **Search everything.** Typed notes, handwriting Qono has read, lecture transcripts, decks and flashcards, from one search.
 - **Study tools on every note.** A study guide, flashcards with spaced repetition, a multiple-choice quiz, and a chat about the note.
 - **Ask across all your notes.** Answers cite the notes they came from.
 - **Bring your own AI key.** OpenAI, Groq, Gemini or Claude. The key stays on your device.
@@ -19,9 +23,11 @@ It is an Expo (React Native) app with an [Encore](https://encore.dev) Go backend
 │   ├── service.go        #   setup and the server's own AI settings
 │   ├── auth.go           #   who is calling, and their own AI keys
 │   ├── notes.go          #   handwriting, lectures, study guides, questions, deleting
+│   ├── imports.go        #   PDFs and slides into notes
 │   ├── decks.go cards.go #   flashcards, quizzes and reviews
 │   ├── keys.go           #   checking a learner's key and listing its models
 │   ├── limits.go bins.go #   daily limits on the server's AI; emptying the bin
+│   ├── document/         #   reading text out of PDFs and PowerPoint files
 │   ├── generate/         #   AI: providers, prompts, the offline fallback, retrieval
 │   ├── store/            #   Qono's tables on Interlude, read and written as the learner
 │   └── srs/              #   the spaced-repetition schedule
@@ -32,16 +38,16 @@ It is an Expo (React Native) app with an [Encore](https://encore.dev) Go backend
     └── src/
         ├── app/          # screens (Expo Router)
         ├── notes/        # the three note editors, study tools, chat
-        ├── lib/          # Interlude client, notes, ink, keys, sign-in
+        ├── lib/          # Interlude client, notes, subjects, goal, search, ink, keys, sign-in
         ├── api/          # the backend's typed client (generated)
-        └── ui/           # theme, buttons, text, screens
+        └── ui/           # theme, the desk's cards and notebooks, buttons, text, screens
 ```
 
 ## How it fits together
 
-The app talks to Interlude directly, through its SDK, for everything a learner owns: notes, ink pages, decks, cards, chats and files. Every table's access rules let a learner read and write only their own rows, so the app needs no server for that.
+The app talks to Interlude directly, through its SDK, for everything a learner owns: notes, ink pages, subjects, decks, cards, chats, their daily goal and files. Search runs on the device over the learner's rows, so it needs no server either. Every table's access rules let a learner read and write only their own rows, so the app needs no server for that.
 
-The backend does what needs a server: calling AI models, reading files a learner uploaded, and deleting many rows at once. It checks each request's Interlude token with Interlude, then reads and writes as that learner (`AsUser`), so the same access rules apply to it. It uses the project's API key only where the rules cannot express the operation, and always filters those calls to the learner as owner.
+The backend does what needs a server: calling AI models, reading files a learner uploaded (page photos, recordings, and PDFs and slides to import), and deleting many rows at once. It checks each request's Interlude token with Interlude, then reads and writes as that learner (`AsUser`), so the same access rules apply to it. It uses the project's API key only where the rules cannot express the operation, and always filters those calls to the learner as owner.
 
 A note's words live in `notes.text`: typed by the learner, or transcribed by the AI from handwriting or a recording. Everything the AI does with a note starts from that text. Questions across all notes pick the best-matching notes by keyword (BM25) and send those to the model, with citations back to each note.
 
@@ -88,6 +94,8 @@ INTERLUDE_OWNER_EMAIL=you@example.com \
 INTERLUDE_OWNER_PASSWORD=... \
 go run ./cmd/setup        # safe to run again: adds what is missing
 ```
+
+Run it again after updating Qono: new versions add tables and columns (this one adds `subjects`, `preferences`, and `subject_id` on notes and decks) and allow new upload types.
 
 ### 2. The backend
 
@@ -164,7 +172,7 @@ under Mobile app identifiers in Interlude.
 ## Tests
 
 ```sh
-go test ./study/generate/ ./study/srs/       # AI, retrieval, scheduling: no services needed
+go test ./study/generate/ ./study/srs/ ./study/document/   # AI, retrieval, scheduling, imports: no services needed
 cd mobile && npm run typecheck
 
 # End to end, against a running backend and Interlude project:

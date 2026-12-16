@@ -71,6 +71,7 @@ type NewDeck struct {
 	SourceFileID            string
 	Generator               string
 	NoteID                  string
+	SubjectID               string
 }
 
 // Generation kinds, as logged in the generations table.
@@ -121,6 +122,7 @@ func (l *Learner) CreateDeck(ctx context.Context, d NewDeck) (*Deck, error) {
 		"generator":      d.Generator,
 		"status":         StatusBuilding,
 		"note_id":        nullIfEmpty(d.NoteID),
+		"subject_id":     nullIfEmpty(d.SubjectID),
 	})
 	if err != nil {
 		return nil, err
@@ -292,7 +294,8 @@ func count(ctx context.Context, t *interlude.Table, filters []interlude.Filter) 
 
 // ---- Files ----
 
-// File is a file a learner uploaded: a page photo or a lecture recording.
+// File is a file a learner uploaded: a page photo, a lecture recording or a
+// document to import.
 type File struct {
 	Name        string
 	ContentType string
@@ -301,6 +304,10 @@ type File struct {
 
 // ErrNotAPhoto means the file is not an image Qono can read, or is too big.
 var ErrNotAPhoto = errors.New("the file is not a page photo Qono can read")
+
+// ErrNotADocument means the file is not a PDF or PowerPoint deck, or is too
+// big.
+var ErrNotADocument = errors.New("the file is not a document Qono can import")
 
 // ErrNotARecording means the file is not audio Qono can transcribe, or is
 // too big.
@@ -314,6 +321,18 @@ func (l *Learner) Photo(ctx context.Context, fileID string) (*File, error) {
 // Recording fetches a lecture recording the learner uploaded.
 func (l *Learner) Recording(ctx context.Context, fileID string) (*File, error) {
 	return l.file(ctx, fileID, AudioTypes, MaxAudioBytes, ErrNotARecording)
+}
+
+// Document fetches a PDF or PowerPoint deck the learner uploaded to import.
+func (l *Learner) Document(ctx context.Context, fileID string) (*File, error) {
+	return l.file(ctx, fileID, DocumentTypes, MaxDocumentBytes, ErrNotADocument)
+}
+
+// DeleteFile deletes a file the learner uploaded, once Qono has what it
+// needs from it. A file that is already gone, or is not theirs, is left
+// alone.
+func (l *Learner) DeleteFile(ctx context.Context, fileID string) error {
+	return l.deleteFile(ctx, fileID)
 }
 
 // file fetches a file the learner uploaded. Another learner's file is

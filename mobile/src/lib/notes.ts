@@ -25,6 +25,8 @@ export type Note = {
   audioFileId: string | null;
   durationSeconds: number | null;
   pinned: boolean;
+  /** The subject the note is filed under, if any. */
+  subjectId: string | null;
   deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -45,6 +47,7 @@ const toNote = (r: Row): Note => ({
   audioFileId: strOrNull(r.audio_file_id),
   durationSeconds: typeof r.duration_seconds === 'number' ? r.duration_seconds : null,
   pinned: r.pinned === true,
+  subjectId: strOrNull(r.subject_id),
   deletedAt: strOrNull(r.deleted_at),
   createdAt: str(r.created_at),
   updatedAt: str(r.updated_at),
@@ -91,6 +94,11 @@ export async function listNotes(opts: { bin?: boolean } = {}): Promise<Note[]> {
   });
   const notes = rows.map(toNote);
   return opts.bin ? notes : [...notes.filter((n) => n.pinned), ...notes.filter((n) => !n.pinned)];
+}
+
+/** Files a note under a subject, or under none. */
+export function fileNote(id: string, subjectId: string | null) {
+  return updateNote(id, { subject_id: subjectId });
 }
 
 export async function getNote(id: string): Promise<Note> {

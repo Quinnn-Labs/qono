@@ -24,7 +24,7 @@ import {
   Tool,
   updateNote,
 } from '../lib/notes';
-import { font, useTheme } from '../ui/theme';
+import { font, useTheme, dark } from '../ui/theme';
 import { readHandwriting } from './actions';
 import { NoteBar } from './NoteBar';
 import { ToolKey, ToolRow, ToolSheet } from './ToolSheet';
@@ -377,9 +377,9 @@ const InkPage = memo(function InkPage({
   );
 });
 
-/** Black ink shows as white on dark paper; other colours stay. */
+/** Black ink shows as pale on dark paper; other colours stay. */
 function inkFor(color: string, t: ReturnType<typeof useTheme>) {
-  return color === inkColors[0] && t.paper !== '#FFFFFF' ? '#EDEDED' : color;
+  return color === inkColors[0] && t === dark ? '#EDE6DA' : color;
 }
 
 /** Rounds points to keep stored pages small. */

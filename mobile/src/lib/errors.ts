@@ -23,7 +23,10 @@ export function message(err: unknown): string {
       case 'storage_file_too_large_for_project':
         return 'That photo is too large.';
       case 'storage_content_type_not_allowed':
-        return 'Use a JPEG or PNG photo.';
+        return 'Qono can’t take that kind of file.';
+      case 'table_not_found':
+      case 'column_not_found':
+        return 'Qono’s data isn’t set up on this server yet. Whoever runs it needs to run its setup step (go run ./cmd/setup).';
     }
     return err.message;
   }

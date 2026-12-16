@@ -17,6 +17,9 @@ export type Deck = {
   cardCount: number;
   questionCount: number;
   generator: string;
+  /** The subject the deck is filed under, if any. */
+  subjectId: string | null;
+  noteId: string | null;
   createdAt: string;
 };
 
@@ -52,6 +55,8 @@ const toDeck = (r: Row): Deck => ({
   cardCount: num(r.card_count),
   questionCount: num(r.question_count),
   generator: str(r.generator),
+  subjectId: typeof r.subject_id === 'string' && r.subject_id ? r.subject_id : null,
+  noteId: typeof r.note_id === 'string' && r.note_id ? r.note_id : null,
   createdAt: str(r.created_at),
 });
 
@@ -91,6 +96,12 @@ export async function getDeck(id: string): Promise<Deck> {
 
 export async function renameDeck(id: string, title: string): Promise<Deck> {
   return toDeck(await interlude.table('decks').update(id, { title }));
+}
+
+/** Every one of the learner's cards, for search. */
+export async function allCards(): Promise<Card[]> {
+  const rows = await interlude.table('cards').list({ orderBy: 'created_at', order: 'DESC', limit: 1000 });
+  return rows.map(toCard);
 }
 
 /** A deck's cards in order. */
@@ -141,6 +152,8 @@ export type Progress = {
   /** Days in a row, ending today or yesterday, with at least one review. */
   streak: number;
   reviewedToday: number;
+  /** The last seven days, oldest first, ending today. */
+  week: { day: Date; count: number }[];
 };
 
 /** Streak and today's count, from the review log of the last 60 days. */
@@ -157,6 +170,17 @@ export async function progress(now = new Date()): Promise<Progress> {
   const today = localDay(now);
   const reviewedToday = rows.filter((r) => localDay(new Date(str(r.created_at))) === today).length;
 
+  const perDay = new Map<string, number>();
+  for (const r of rows) {
+    const k = localDay(new Date(str(r.created_at)));
+    perDay.set(k, (perDay.get(k) ?? 0) + 1);
+  }
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(now);
+    day.setDate(day.getDate() - (6 - i));
+    return { day, count: perDay.get(localDay(day)) ?? 0 };
+  });
+
   let streak = 0;
   const cursor = new Date(now);
   if (!days.has(today)) cursor.setDate(cursor.getDate() - 1); // today isn't over yet
@@ -164,7 +188,7 @@ export async function progress(now = new Date()): Promise<Progress> {
     streak++;
     cursor.setDate(cursor.getDate() - 1);
   }
-  return { streak, reviewedToday };
+  return { streak, reviewedToday, week };
 }
 
 function localDay(d: Date): string {

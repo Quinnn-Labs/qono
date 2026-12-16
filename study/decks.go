@@ -36,6 +36,7 @@ func (s *Service) CreateDeck(ctx context.Context, p *CreateDeckParams) (*Deck, e
 
 	notes := generate.Notes{Text: strings.TrimSpace(p.Notes), Subject: strings.TrimSpace(p.Subject)}
 	kind := "text"
+	subjectID := strings.TrimSpace(p.SubjectID)
 	noteID := strings.TrimSpace(p.NoteID)
 	if noteID != "" {
 		note, err := l.Note(ctx, noteID)
@@ -51,6 +52,9 @@ func (s *Service) CreateDeck(ctx context.Context, p *CreateDeckParams) (*Deck, e
 		notes.Text = clipRunes(note.Text, maxNotesChars)
 		if notes.Subject == "" {
 			notes.Subject = note.Title
+		}
+		if subjectID == "" {
+			subjectID = note.SubjectID
 		}
 		kind = "note"
 	}
@@ -79,7 +83,7 @@ func (s *Service) CreateDeck(ctx context.Context, p *CreateDeckParams) (*Deck, e
 	deck, err := l.CreateDeck(ctx, store.NewDeck{
 		Title: made.Title, Subject: made.Subject, Summary: made.Summary,
 		SourceKind: kind, SourceText: notes.Text, SourceFileID: strings.TrimSpace(p.PhotoID),
-		Generator: b.gen.Name(), NoteID: noteID,
+		Generator: b.gen.Name(), NoteID: noteID, SubjectID: subjectID,
 	})
 	if err != nil {
 		return nil, internal("saving the deck", err)

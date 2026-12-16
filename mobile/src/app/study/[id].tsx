@@ -22,11 +22,18 @@ const grades: { grade: Grade; label: string }[] = [
   { grade: 'easy', label: 'Easy' },
 ];
 
-/** id is a deck ID, or "due" for every due card across decks. */
+/** id is a deck ID, "due" for every due card across decks, or
+ * "subject:<id>" for the due cards in one subject's decks. */
 async function load(id: string) {
   const [decks, allowance] = await Promise.all([listDecks(), api.study.GetAllowance()]);
   const titles = new Map(decks.map((d) => [d.id, d.title]));
   if (id === 'due') return { cards: await dueCards(), practice: false, titles, ai: allowance.ai };
+  if (id.startsWith('subject:')) {
+    const subjectId = id.slice('subject:'.length);
+    const inSubject = new Set(decks.filter((d) => d.subjectId === subjectId).map((d) => d.id));
+    const cards = (await dueCards()).filter((c) => inSubject.has(c.deckId));
+    return { cards, practice: false, titles, ai: allowance.ai };
+  }
   const due = await dueCards(id);
   if (due.length) return { cards: due, practice: false, titles, ai: allowance.ai };
   return { cards: await deckCards(id), practice: true, titles, ai: allowance.ai };

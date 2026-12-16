@@ -16,6 +16,7 @@ type Note struct {
 	Text        string
 	TextBy      string
 	AudioFileID string
+	SubjectID   string
 	InBin       bool
 }
 
@@ -27,6 +28,7 @@ func noteFrom(r interlude.Row) *Note {
 		Text:        str(r["text"]),
 		TextBy:      str(r["text_by"]),
 		AudioFileID: str(r["audio_file_id"]),
+		SubjectID:   str(r["subject_id"]),
 		InBin:       r["deleted_at"] != nil,
 	}
 }
@@ -64,6 +66,42 @@ func (l *Learner) Notes(ctx context.Context) ([]*Note, error) {
 		notes[i] = noteFrom(r)
 	}
 	return notes, nil
+}
+
+// NewNote is a typed note the server writes for the learner: one imported
+// from a document. Blocks is the app's block list (see the app's notes
+// code); Text is the same words as plain text.
+type NewNote struct {
+	Title     string
+	Blocks    []Block
+	Text      string
+	TextBy    string
+	SubjectID string
+}
+
+// Block is one block of a typed note, as the app stores them.
+type Block struct {
+	ID   string `json:"id"`
+	Type string `json:"type"` // p, h, bullet, quote...
+	Text string `json:"text"`
+}
+
+// CreateNote writes a typed note. Every text column is sent, because
+// Interlude stores no empty-string column default.
+func (l *Learner) CreateNote(ctx context.Context, n NewNote) (*Note, error) {
+	row, err := l.as.Table(NotesTable).Insert(ctx, interlude.Row{
+		"owner_id":   l.ID,
+		"kind":       KindTyped,
+		"title":      n.Title,
+		"blocks":     n.Blocks,
+		"text":       n.Text,
+		"text_by":    n.TextBy,
+		"subject_id": nullIfEmpty(n.SubjectID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return noteFrom(row), nil
 }
 
 // SetText stores a note's transcribed words and what transcribed them.

@@ -263,6 +263,12 @@ export namespace study {
          * Subject is an optional hint, such as "Biology".
          */
         subject: string
+
+        /**
+         * SubjectID files the deck under one of the learner's subjects. A deck
+         * made from a note is filed under the note's subject when this is empty.
+         */
+        "subject_id": string
     }
 
     /**
@@ -295,6 +301,34 @@ export namespace study {
      */
     export interface ExplainResponse {
         explanation: string
+    }
+
+    /**
+     * ImportDocumentParams names a PDF or PowerPoint deck the learner uploaded
+     * with the Interlude SDK.
+     */
+    export interface ImportDocumentParams {
+        /**
+         * FileID is the upload's storage ID.
+         */
+        "file_id": string
+
+        /**
+         * SubjectID optionally files the new note under a subject.
+         */
+        "subject_id": string
+    }
+
+    /**
+     * ImportedNote is the note a document became.
+     */
+    export interface ImportedNote {
+        id: string
+        title: string
+        /**
+         * Sections is how many pages or slides had words in them.
+         */
+        sections: number
     }
 
     /**
@@ -363,6 +397,7 @@ export namespace study {
             this.DeleteNote = this.DeleteNote.bind(this)
             this.ExplainCard = this.ExplainCard.bind(this)
             this.GetAllowance = this.GetAllowance.bind(this)
+            this.ImportDocument = this.ImportDocument.bind(this)
             this.ReadHandwriting = this.ReadHandwriting.bind(this)
             this.ReviewCard = this.ReviewCard.bind(this)
             this.TranscribeLecture = this.TranscribeLecture.bind(this)
@@ -438,6 +473,19 @@ export namespace study {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/allowance`)
             return await resp.json() as Allowance
+        }
+
+        /**
+         * ImportDocument turns a PDF or PowerPoint deck the learner uploaded into a
+         * typed note: each slide's title becomes a heading, its text paragraphs, and
+         * its speaker notes quotes. It reads the file's text only, so it needs no AI
+         * and counts against no limit. The upload is deleted once the note is made;
+         * the note is what Qono keeps.
+         */
+        public async ImportDocument(params: ImportDocumentParams): Promise<ImportedNote> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/imports`, JSON.stringify(params))
+            return await resp.json() as ImportedNote
         }
 
         /**

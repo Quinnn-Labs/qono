@@ -1,213 +1,228 @@
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 
+import { dueByDeck, listDecks, progress } from '../../lib/data';
 import { message } from '../../lib/errors';
-import { createNote, listNotes, Note, NoteKind, noteDate, preview } from '../../lib/notes';
+import { getGoal } from '../../lib/goal';
+import { listNotes, Note, NoteKind, preview } from '../../lib/notes';
 import { useSession } from '../../lib/session';
+import { listSubjects, Subject } from '../../lib/subjects';
 import { useLoad } from '../../lib/useLoad';
-import { Chip, IconButton, IconName, PillButton, RoundButton } from '../../ui/Buttons';
-import { Illustration } from '../../ui/Illustration';
+import { importDocument, startNote } from '../../notes/actions';
+import { IconButton, PillButton } from '../../ui/Buttons';
+import { Card, GoalBar, NewNotebook, Notebook, QuickAction, Section, WeekStrip } from '../../ui/Desk';
 import { Screen } from '../../ui/Screen';
-import { Display, Muted, Title } from '../../ui/Text';
+import { Muted } from '../../ui/Text';
 import { font, useTheme } from '../../ui/theme';
 
-const kinds: { kind: NoteKind; label: string; icon: IconName; verb: string }[] = [
-  { kind: 'typed', label: 'Typed', icon: 'type', verb: 'Type' },
-  { kind: 'handwritten', label: 'Handwritten', icon: 'pen-tool', verb: 'Write' },
-  { kind: 'lecture', label: 'Lectures', icon: 'mic', verb: 'Record' },
-];
+async function load() {
+  const [subjects, notes, decks, due, prog, goal] = await Promise.all([
+    listSubjects(),
+    listNotes(),
+    listDecks(),
+    dueByDeck(),
+    progress(),
+    getGoal(),
+  ]);
+  const ready = new Set(decks.map((d) => d.id));
+  const dueTotal = [...due].reduce((n, [deck, count]) => n + (ready.has(deck) ? count : 0), 0);
+  const perSubject = new Map<string, number>();
+  for (const n of notes) if (n.subjectId) perSubject.set(n.subjectId, (perSubject.get(n.subjectId) ?? 0) + 1);
+  return { subjects, notes, prog, goal, dueTotal, perSubject };
+}
 
-const kindIcon: Record<NoteKind, IconName> = { typed: 'type', handwritten: 'pen-tool', lecture: 'mic' };
-
-export default function NotesScreen() {
+/** The desk: today's goal and streak, subjects as notebooks, recent notes. */
+export default function DeskScreen() {
   const t = useTheme();
-  const { width } = useWindowDimensions();
   const { user } = useSession();
-  const { data: notes, error, refreshing, refresh } = useLoad(() => listNotes(), []);
-  const [filter, setFilter] = useState<NoteKind | null>(null);
-  const [query, setQuery] = useState('');
-  const [adding, setAdding] = useState(false);
-  const [creating, setCreating] = useState<NoteKind | null>(null);
-
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (notes ?? []).filter(
-      (n) => (!filter || n.kind === filter) && (!q || n.title.toLowerCase().includes(q) || preview(n).toLowerCase().includes(q)),
-    );
-  }, [notes, filter, query]);
-
-  const columns = width >= 1000 ? 3 : width >= 700 ? 2 : 1;
+  const { data, error, refreshing, refresh } = useLoad(load, []);
+  const [starting, setStarting] = useState<NoteKind | null>(null);
 
   const start = async (kind: NoteKind) => {
-    setAdding(false);
-    if (kind === 'lecture') return router.push('/record');
-    setCreating(kind);
+    setStarting(kind);
     try {
-      const note = await createNote(kind);
-      router.push({ pathname: '/note/[id]', params: { id: note.id } });
+      await startNote(kind);
     } catch (err) {
-      alertError(err);
+      Alert.alert('Couldn’t make the note', message(err));
     } finally {
-      setCreating(null);
+      setStarting(null);
     }
   };
 
   const firstName = user?.displayName?.split(' ')[0];
+  const subjectOf = (n: Note) => data?.subjects.find((s) => s.id === n.subjectId);
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <Screen wide refreshing={refreshing} onRefresh={refresh}>
-        <View style={styles.head}>
-          <View style={{ flex: 1 }}>
-            <Muted>{firstName ? `Hi ${firstName}` : noteDate(new Date().toISOString())}</Muted>
-            <Display>Notes</Display>
-          </View>
-          <IconButton icon="settings" label="Settings" onPress={() => router.push('/settings')} />
+    <Screen wide refreshing={refreshing} onRefresh={refresh}>
+      <View style={styles.head}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Muted>{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</Muted>
+          <Text style={[styles.hello, { color: t.text }]} accessibilityRole="header">
+            {greeting()}
+            {firstName ? `, ${firstName}` : ''}
+          </Text>
         </View>
+        <IconButton icon="settings" label="Settings" onPress={() => router.push('/settings')} />
+      </View>
 
-        {notes && notes.length > 0 && (
-          <>
-            <View style={[styles.search, { backgroundColor: t.surface }]}>
-              <Feather name="search" size={18} color={t.muted} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search your notes"
-                placeholderTextColor={t.faint}
-                style={[styles.searchInput, { color: t.text }]}
-                accessibilityLabel="Search your notes"
-                returnKeyType="search"
+      <Pressable
+        onPress={() => router.push('/search')}
+        accessibilityRole="search"
+        accessibilityLabel="Search notes, decks and cards"
+        style={({ pressed }) => [styles.search, { backgroundColor: t.surface, borderColor: t.line, opacity: pressed ? 0.8 : 1 }]}
+      >
+        <Feather name="search" size={18} color={t.muted} />
+        <Text style={[styles.searchText, { color: t.faint }]}>Search notes, decks and cards</Text>
+      </Pressable>
+
+      {error && <Muted style={{ color: t.danger }}>{error}</Muted>}
+      {!data && !error && <ActivityIndicator color={t.text} style={{ marginTop: 40 }} />}
+
+      {data && (
+        <>
+          <TodayCard streak={data.prog.streak} done={data.prog.reviewedToday} goal={data.goal} due={data.dueTotal} week={data.prog.week} />
+
+          <View style={styles.quickRow}>
+            <QuickAction icon="type" label={starting === 'typed' ? '…' : 'Type'} color={t.navy} onPress={() => start('typed')} />
+            <QuickAction icon="pen-tool" label={starting === 'handwritten' ? '…' : 'Write'} color={t.coral} onPress={() => start('handwritten')} />
+            <QuickAction icon="mic" label="Record" color={t.leaf} onPress={() => start('lecture')} />
+            <QuickAction icon="file-text" label="Import" color={t.sun} onPress={() => importDocument()} />
+          </View>
+
+          <Section title="Subjects" action={data.subjects.length ? 'Notes' : undefined} onAction={() => router.push('/notes')} />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf} style={styles.shelfOuter}>
+            {data.subjects.map((s) => (
+              <Notebook
+                key={s.id}
+                name={s.name}
+                color={s.color}
+                count={countLabel(data.perSubject.get(s.id) ?? 0)}
+                onPress={() => router.push({ pathname: '/subject/[id]', params: { id: s.id } })}
               />
-            </View>
-            <View style={styles.chips}>
-              <Chip label="All" on={!filter} onPress={() => setFilter(null)} />
-              {kinds.map((k) => (
-                <Chip key={k.kind} label={k.label} icon={k.icon} on={filter === k.kind} onPress={() => setFilter(k.kind)} />
-              ))}
-            </View>
-          </>
-        )}
-
-        {error && <Muted style={{ color: t.danger }}>{error}</Muted>}
-        {!notes && !error && <ActivityIndicator color={t.text} style={{ marginTop: 40 }} />}
-
-        {notes && notes.length === 0 && (
-          <View style={styles.empty}>
-            <Illustration name="thoughts" width={Math.min(width - 48, 300)} />
-            <Title style={{ textAlign: 'center' }}>Clear your mind.</Title>
-            <Muted style={{ textAlign: 'center', maxWidth: 360 }}>
-              Your first note can be typed, handwritten with a pencil, or a recorded lecture.
-            </Muted>
-            <View style={{ alignSelf: 'stretch', gap: 12, marginTop: 8 }}>
-              {kinds.map((k) => (
-                <PillButton
-                  key={k.kind}
-                  kind={k.kind === 'typed' ? 'primary' : 'secondary'}
-                  icon={k.icon}
-                  label={`${k.verb} a note`}
-                  busy={creating === k.kind}
-                  onPress={() => start(k.kind)}
-                />
-              ))}
-            </View>
-          </View>
-        )}
-
-        {notes && notes.length > 0 && shown.length === 0 && <Muted style={{ textAlign: 'center' }}>No notes match.</Muted>}
-
-        <View style={[styles.grid, { gap: 14 }]}>
-          {shown.map((n) => (
-            <View key={n.id} style={{ width: columns === 1 ? '100%' : `${100 / columns - 2}%` }}>
-              <NoteCard note={n} icon={kindIcon[n.kind]} />
-            </View>
-          ))}
-        </View>
-        <View style={{ height: 80 }} />
-      </Screen>
-
-      {notes && notes.length > 0 && (
-        <View style={styles.fab} pointerEvents="box-none">
-          {adding &&
-            kinds.map((k) => (
-              <Pressable
-                key={k.kind}
-                onPress={() => start(k.kind)}
-                accessibilityRole="button"
-                style={[styles.fabOption, { backgroundColor: t.button }]}
-              >
-                <Feather name={k.icon} size={16} color={t.onButton} />
-                <Text style={[styles.fabText, { color: t.onButton }]}>{k.verb}</Text>
-              </Pressable>
             ))}
-          <RoundButton
-            icon={adding ? 'x' : 'plus'}
-            label={adding ? 'Close' : 'New note'}
-            size={64}
-            disabled={!!creating}
-            onPress={() => setAdding(!adding)}
-          />
-        </View>
+            <NewNotebook onPress={() => router.push('/subject/edit')} />
+          </ScrollView>
+          {data.subjects.length === 0 && (
+            <Muted>Make a subject for each course, and file notes and decks under it.</Muted>
+          )}
+
+          <Section title="Recent notes" action={data.notes.length > 4 ? 'All notes' : undefined} onAction={() => router.push('/notes')} />
+          {data.notes.length === 0 ? (
+            <Card>
+              <Text style={[styles.emptyTitle, { color: t.text }]}>Your desk is clear.</Text>
+              <Muted>Type a note, write one with your pencil, record a lecture, or import a PDF or slides.</Muted>
+            </Card>
+          ) : (
+            <View style={{ gap: 12 }}>
+              {data.notes.slice(0, 4).map((n) => (
+                <NoteRow key={n.id} note={n} subject={subjectOf(n)} />
+              ))}
+            </View>
+          )}
+        </>
       )}
-    </View>
+    </Screen>
   );
 }
 
-function NoteCard({ note, icon }: { note: Note; icon: IconName }) {
+function TodayCard({
+  streak,
+  done,
+  goal,
+  due,
+  week,
+}: {
+  streak: number;
+  done: number;
+  goal: number;
+  due: number;
+  week: { day: Date; count: number }[];
+}) {
   const t = useTheme();
-  const text = preview(note);
-  const waiting = note.kind !== 'typed' && !note.text;
+  const met = done >= goal;
   return (
-    <Pressable
-      onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
-      accessibilityRole="button"
-      accessibilityLabel={`${note.title || 'Untitled'}, ${note.kind} note`}
-      style={({ pressed }) => [styles.card, { backgroundColor: t.surface, opacity: pressed ? 0.8 : 1 }]}
-    >
-      <View style={styles.cardTop}>
-        <Text style={[styles.cardTitle, { color: t.text }]} numberOfLines={2}>
+    <Card>
+      <View style={styles.todayTop}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[styles.todayTitle, { color: t.text }]}>
+            {met ? 'Goal met today' : `${done} of ${goal} cards today`}
+          </Text>
+          <Muted style={{ fontSize: 14 }}>
+            {due > 0 ? `${due} ${due === 1 ? 'card is' : 'cards are'} due` : 'Nothing due. Nicely done.'}
+          </Muted>
+        </View>
+        <Pressable
+          onPress={() => router.push('/goal')}
+          accessibilityRole="button"
+          accessibilityLabel={`${streak} day streak. Daily goal and reminders`}
+          style={[styles.streak, { backgroundColor: streak > 0 ? t.highlight : t.surfaceStrong }]}
+        >
+          <Feather name="zap" size={16} color={streak > 0 ? t.sun : t.faint} />
+          <Text style={[styles.streakText, { color: t.text }]}>{streak}</Text>
+        </Pressable>
+      </View>
+      <GoalBar done={done} goal={goal} />
+      <WeekStrip week={week} goal={goal} />
+      {due > 0 && <PillButton label={`Review ${due} due`} icon="play" onPress={() => router.push('/study/due')} />}
+    </Card>
+  );
+}
+
+function NoteRow({ note, subject }: { note: Note; subject: Subject | undefined }) {
+  const t = useTheme();
+  const icon = note.kind === 'lecture' ? 'mic' : note.kind === 'handwritten' ? 'pen-tool' : 'type';
+  const text = preview(note);
+  return (
+    <Card onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })} label={note.title || 'Untitled'}>
+      <View style={styles.noteTop}>
+        <Text style={[styles.noteTitle, { color: t.text }]} numberOfLines={1}>
           {note.title || 'Untitled'}
         </Text>
-        {note.pinned && <Feather name="bookmark" size={16} color={t.coral} />}
+        <Feather name={icon} size={15} color={t.faint} />
       </View>
-      <Text style={[styles.cardBody, { color: waiting ? t.faint : t.muted }]} numberOfLines={3}>
-        {waiting ? (note.kind === 'lecture' ? 'Not transcribed yet' : 'Handwritten') : text || 'Empty note'}
-      </Text>
-      <View style={styles.cardFoot}>
-        <Feather name={icon} size={14} color={t.muted} />
-        <Text style={[styles.cardDate, { color: t.muted }]}>{shortDate(note.updatedAt)}</Text>
-        {note.guide && <Feather name="book-open" size={14} color={t.leaf} />}
-      </View>
-    </Pressable>
+      {!!text && (
+        <Text style={[styles.notePreview, { color: t.muted }]} numberOfLines={2}>
+          {text}
+        </Text>
+      )}
+      {subject && (
+        <View style={styles.subjectTag}>
+          <View style={[styles.dot, { backgroundColor: subject.color }]} />
+          <Text style={[styles.subjectText, { color: t.muted }]}>{subject.name}</Text>
+        </View>
+      )}
+    </Card>
   );
 }
 
-function shortDate(iso: string): string {
-  const d = new Date(iso);
-  const today = new Date();
-  if (d.toDateString() === today.toDateString()) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+function greeting(): string {
+  const h = new Date().getHours();
+  return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-function alertError(err: unknown) {
-  Alert.alert('Couldn’t make the note', message(err));
+function countLabel(n: number): string {
+  return n === 1 ? '1 note' : `${n} notes`;
 }
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 12 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, paddingHorizontal: 16, height: 50 },
-  searchInput: { flex: 1, fontFamily: font.ui, fontSize: 16, height: 50 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  empty: { alignItems: 'center', gap: 14, marginTop: 8 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  card: { borderRadius: 24, padding: 20, gap: 10, minHeight: 150 },
-  cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  cardTitle: { flex: 1, fontFamily: font.display, fontSize: 22, lineHeight: 27 },
-  cardBody: { fontFamily: font.ui, fontSize: 15, lineHeight: 21 },
-  cardFoot: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 'auto' },
-  cardDate: { fontFamily: font.ui, fontSize: 13 },
-  fab: { position: 'absolute', right: 24, bottom: 24, alignItems: 'flex-end', gap: 10 },
-  fabOption: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, height: 44, borderRadius: 22 },
-  fabText: { fontFamily: font.uiMedium, fontSize: 15 },
+  hello: { fontFamily: font.display, fontSize: 34, lineHeight: 40, letterSpacing: -0.3 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, borderRadius: 16, paddingHorizontal: 16, borderWidth: 1 },
+  searchText: { fontFamily: font.ui, fontSize: 16 },
+  todayTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  todayTitle: { fontFamily: font.display, fontSize: 21 },
+  streak: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 38, borderRadius: 19 },
+  streakText: { fontFamily: font.uiBold, fontSize: 16 },
+  quickRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  shelfOuter: { marginHorizontal: -24 },
+  shelf: { gap: 16, paddingHorizontal: 24, paddingVertical: 10 },
+  emptyTitle: { fontFamily: font.display, fontSize: 20 },
+  noteTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  noteTitle: { flex: 1, fontFamily: font.display, fontSize: 18 },
+  notePreview: { fontFamily: font.ui, fontSize: 14, lineHeight: 20 },
+  subjectTag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  subjectText: { fontFamily: font.uiMedium, fontSize: 12 },
 });

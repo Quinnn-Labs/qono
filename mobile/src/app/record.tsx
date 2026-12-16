@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   AudioModule,
   IOSOutputFormat,
@@ -41,6 +41,7 @@ type Phase = 'ready' | 'recording' | 'paused' | 'saving';
 
 export default function Record() {
   const t = useTheme();
+  const { subject } = useLocalSearchParams<{ subject?: string }>();
   const [phase, setPhase] = useState<Phase>('ready');
   const [seconds, setSeconds] = useState(0);
   const [levels, setLevels] = useState<number[]>([]);
@@ -97,7 +98,12 @@ export default function Record() {
       const file = await interlude.storage.upload(audio, { fileName: `lecture${ext}` });
 
       const title = `Lecture, ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
-      const note = await createNote('lecture', { title, audio_file_id: file.id, duration_seconds: duration });
+      const note = await createNote('lecture', {
+        title,
+        audio_file_id: file.id,
+        duration_seconds: duration,
+        ...(subject ? { subject_id: subject } : {}),
+      });
 
       const allowance = await api.study.GetAllowance().catch(() => null);
       if (allowance?.transcription) {

@@ -30,6 +30,11 @@ export function NoteBar({ note, status }: { note: Note; status?: string }) {
             }}
           />
           <IconButton
+            icon="folder"
+            label="File under a subject"
+            onPress={() => router.push({ pathname: '/note/[id]/subject', params: { id: note.id } })}
+          />
+          <IconButton
             icon="trash-2"
             label="Delete note"
             onPress={() => router.push({ pathname: '/note/[id]/delete', params: { id: note.id } })}

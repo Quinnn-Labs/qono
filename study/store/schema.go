@@ -13,7 +13,11 @@
 // the operation (bulk deletes, and reading a file's owner before using it).
 package store
 
-import interlude "github.com/quinnn-labs/interlude-go"
+import (
+	interlude "github.com/quinnn-labs/interlude-go"
+
+	"encore.app/study/document"
+)
 
 // Table names.
 const (
@@ -25,6 +29,8 @@ const (
 	NotesTable       = "notes"
 	PagesTable       = "note_pages"
 	MessagesTable    = "messages"
+	SubjectsTable    = "subjects"
+	PrefsTable       = "preferences"
 )
 
 // Note kinds.
@@ -63,6 +69,34 @@ var ownerOnly = interlude.AccessRules{
 // adds what is missing and changes nothing else.
 var Schema = []TableSpec{
 	{
+		// subjects are the learner's courses or topics. Notes and decks name
+		// one through subject_id; deleting a subject leaves them unfiled.
+		Name: SubjectsTable,
+		Columns: []interlude.Column{
+			{Name: "owner_id", Type: "uuid", NotNull: true},
+			{Name: "name", Type: "text", NotNull: true},
+			// color is one of the app's subject colours, as #RRGGBB.
+			{Name: "color", Type: "text", NotNull: true},
+			// position orders the subjects on the learner's desk.
+			{Name: "position", Type: "integer", NotNull: true, Default: 0},
+		},
+		Access: ownerOnly,
+	},
+	{
+		// preferences is one row per learner: settings that follow them
+		// from device to device. Review reminders are not here; they are
+		// scheduled on each device.
+		Name: PrefsTable,
+		Columns: []interlude.Column{
+			// Unique: one row per learner, enforced by the database, so two
+			// devices saving at once cannot make a second.
+			{Name: "owner_id", Type: "uuid", NotNull: true, Unique: true},
+			// daily_goal is how many cards the learner means to review a day.
+			{Name: "daily_goal", Type: "integer", NotNull: true, Default: 20},
+		},
+		Access: ownerOnly,
+	},
+	{
 		Name: NotesTable,
 		Columns: []interlude.Column{
 			{Name: "owner_id", Type: "uuid", NotNull: true},
@@ -85,6 +119,9 @@ var Schema = []TableSpec{
 			{Name: "audio_file_id", Type: "text"},
 			{Name: "duration_seconds", Type: "integer"},
 			{Name: "pinned", Type: "boolean", NotNull: true, Default: false},
+			// subject_id files the note under one of the learner's subjects,
+			// or under none.
+			{Name: "subject_id", Type: "uuid"},
 			// deleted_at puts a note in the bin; it can be restored until it
 			// is deleted for good.
 			{Name: "deleted_at", Type: "timestamptz"},
@@ -151,6 +188,9 @@ var Schema = []TableSpec{
 			{Name: "status", Type: "text", NotNull: true, Default: StatusBuilding},
 			// note_id is the note the deck was made from, if any.
 			{Name: "note_id", Type: "uuid"},
+			// subject_id is the subject the deck is filed under: its note's,
+			// when it was made from one.
+			{Name: "subject_id", Type: "uuid"},
 		},
 		Access: ownerOnly,
 	},
@@ -231,6 +271,10 @@ var PhotoTypes = []string{"image/jpeg", "image/png", "image/webp", "image/gif"}
 // AudioTypes are the recording types a learner may upload as lectures.
 var AudioTypes = []string{"audio/mp4", "audio/m4a", "audio/x-m4a", "audio/aac", "audio/mpeg", "audio/wav", "audio/webm"}
 
+// DocumentTypes are the files a learner may import as notes: PDFs and
+// PowerPoint decks. See package document.
+var DocumentTypes = document.Types
+
 // MaxPhotoBytes is the largest page photo, which is also the largest image
 // most vision models accept.
 const MaxPhotoBytes = 5 << 20
@@ -239,3 +283,6 @@ const MaxPhotoBytes = 5 << 20
 // servers accept in one request. The app records at a bitrate that fits
 // about 90 minutes in it.
 const MaxAudioBytes = 25 << 20
+
+// MaxDocumentBytes is the largest PDF or PowerPoint deck a learner imports.
+const MaxDocumentBytes = document.MaxBytes

@@ -33,6 +33,9 @@ type CreateDeckParams struct {
 	PhotoID string `json:"photo_id"`
 	// Subject is an optional hint, such as "Biology".
 	Subject string `json:"subject"`
+	// SubjectID files the deck under one of the learner's subjects. A deck
+	// made from a note is filed under the note's subject when this is empty.
+	SubjectID string `json:"subject_id,omitempty"`
 }
 
 // Validate runs before CreateDeck.
@@ -233,4 +236,29 @@ func (p *CheckKeyParams) Validate() error {
 type KeyModels struct {
 	Text   []string `json:"text"`
 	Speech []string `json:"speech"`
+}
+
+// ImportDocumentParams names a PDF or PowerPoint deck the learner uploaded
+// with the Interlude SDK.
+type ImportDocumentParams struct {
+	// FileID is the upload's storage ID.
+	FileID string `json:"file_id"`
+	// SubjectID optionally files the new note under a subject.
+	SubjectID string `json:"subject_id,omitempty"`
+}
+
+// Validate runs before ImportDocument.
+func (p *ImportDocumentParams) Validate() error {
+	if strings.TrimSpace(p.FileID) == "" {
+		return invalid("choose a file to import")
+	}
+	return nil
+}
+
+// ImportedNote is the note a document became.
+type ImportedNote struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Sections is how many pages or slides had words in them.
+	Sections int `json:"sections"`
 }
