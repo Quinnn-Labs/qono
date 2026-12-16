@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { api } from '../../api';
@@ -10,6 +10,7 @@ import { IconButton, PillButton } from '../../ui/Buttons';
 import { Screen, TopBar } from '../../ui/Screen';
 import { Body, Label, Muted } from '../../ui/Text';
 import { font, useTheme } from '../../ui/theme';
+import { Alert } from '../../ui/Popup';
 
 async function load(id: string) {
   const [deck, cards, due] = await Promise.all([getDeck(id), deckCards(id), dueCards(id)]);

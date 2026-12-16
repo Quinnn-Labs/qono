@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   AudioModule,
@@ -22,6 +22,7 @@ import { Screen, TopBar } from '../ui/Screen';
 import { Display, Muted } from '../ui/Text';
 import { font, useTheme } from '../ui/theme';
 import { clock } from '../notes/LectureNote';
+import { Alert } from '../ui/Popup';
 
 // Speech needs little: mono AAC at 32 kbps keeps 90 minutes under the 25 MB
 // that hosted Whisper accepts in one request.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 
@@ -11,6 +11,7 @@ import { Field } from '../../ui/Field';
 import { Screen, TopBar } from '../../ui/Screen';
 import { Label, Muted, Title } from '../../ui/Text';
 import { subjectColors, useTheme } from '../../ui/theme';
+import { Alert } from '../../ui/Popup';
 
 /** Makes a subject, or renames and recolours one (with ?id=). */
 export default function EditSubject() {

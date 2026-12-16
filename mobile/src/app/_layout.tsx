@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SessionProvider, useSession } from '../lib/session';
+import { PopupHost } from '../ui/Popup';
 import { dark, useTheme } from '../ui/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -32,6 +33,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <SessionProvider>{fontsLoaded && <Routes />}</SessionProvider>
+        {fontsLoaded && <PopupHost />}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

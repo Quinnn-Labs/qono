@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ import { Illustration } from '../../ui/Illustration';
 import { Screen, TopBar } from '../../ui/Screen';
 import { Display, Muted, Title } from '../../ui/Text';
 import { font, lift, tint, useTheme } from '../../ui/theme';
+import { Alert } from '../../ui/Popup';
 
 const kinds: { kind: NoteKind; label: string; icon: IconName; verb: string }[] = [
   { kind: 'typed', label: 'Typed', icon: 'type', verb: 'Type' },

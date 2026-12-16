@@ -1,4 +1,4 @@
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
 import { api } from '../api';
@@ -9,6 +9,7 @@ import type { IconName } from '../ui/Buttons';
 import { Screen, TopBar } from '../ui/Screen';
 import { Muted, Title } from '../ui/Text';
 import { font, lift, tint, useTheme } from '../ui/theme';
+import { Alert } from '../ui/Popup';
 
 const KEEP_DAYS = 30;
 const kindIcon: Record<NoteKind, IconName> = { typed: 'type', handwritten: 'pen-tool', lecture: 'mic' };

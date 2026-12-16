@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 
@@ -12,6 +12,7 @@ import { ProviderLogo } from '../ui/ProviderLogo';
 import { Screen, TopBar } from '../ui/Screen';
 import { Label, Muted, Title } from '../ui/Text';
 import { font, lift, tint, useTheme } from '../ui/theme';
+import { Alert } from '../ui/Popup';
 
 /**
  * Bring your own key: OpenAI, Groq, Gemini or Claude. A key is checked with

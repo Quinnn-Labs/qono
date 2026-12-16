@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 
@@ -19,6 +19,7 @@ import { CaptureTile, NoteRow } from '../../ui/Rows';
 import { Screen } from '../../ui/Screen';
 import { Muted } from '../../ui/Text';
 import { font, tint, useTheme } from '../../ui/theme';
+import { Alert } from '../../ui/Popup';
 
 const places: NavItem[] = [
   { href: '/notes', label: 'Notes', icon: 'edit-3' },

@@ -1,4 +1,3 @@
-import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 
@@ -6,6 +5,7 @@ import { api } from '../api';
 import { inkedPages, pageToPNG } from '../lib/ink';
 import { message } from '../lib/errors';
 import { binNote, createNote, listPages, Note, NoteKind, updateNote } from '../lib/notes';
+import { Alert } from '../ui/Popup';
 
 /**
  * Starts a note and opens it: a typed or handwritten note is made at once;

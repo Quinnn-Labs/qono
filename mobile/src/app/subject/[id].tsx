@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import { CaptureTile, NoteRow } from '../../ui/Rows';
 import { Screen, TopBar } from '../../ui/Screen';
 import { Muted } from '../../ui/Text';
 import { font, lift, shade, tint, useTheme } from '../../ui/theme';
+import { Alert } from '../../ui/Popup';
 
 async function load(id: string) {
   const [subject, notes, decks, due] = await Promise.all([getSubject(id), listNotes(), listDecks(), dueByDeck()]);
