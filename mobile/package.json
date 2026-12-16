@@ -43,6 +43,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "patch-package": "^8.0.1",
     "typescript": "~6.0.3"
   },
@@ -55,7 +57,8 @@
     "typecheck": "tsc --noEmit",
     "smoke": "node --env-file=.env.local scripts/smoke.mjs",
     "smoke:notes": "node --env-file=.env.local scripts/smoke-notes.mjs",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package",
+    "lint": "expo lint"
   },
   "private": true
 }

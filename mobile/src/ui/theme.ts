@@ -30,6 +30,8 @@ export const light = {
   onButton: '#FBF8F2',
   // The editor's tool sheet is dark in both modes.
   sheet: '#2E2925',
+  // The lit corner of a dark card, for its gradient.
+  sheetHigh: '#3A322B',
   sheetKey: '#4A433C',
   sheetKeyOn: '#A39686',
   onSheet: '#FBF8F2',
@@ -61,6 +63,8 @@ export const dark: Palette = {
   button: '#F2EADD',
   onButton: '#1B1815',
   sheet: '#2E2925',
+  // The lit corner of a dark card, for its gradient.
+  sheetHigh: '#3A322B',
   sheetKey: '#4A433C',
   sheetKeyOn: '#A39686',
   onSheet: '#FBF8F2',

@@ -4,6 +4,7 @@
 import { ReactNode } from 'react';
 import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 
 import type { IconName } from './Buttons';
 import { font, lift, tint, useTheme } from './theme';
@@ -180,11 +181,101 @@ export function QuickAction({ icon, label, onPress, color }: { icon: IconName; l
   );
 }
 
+/**
+ * A progress ring: a soft track and an arc for the share done, drawn
+ * clockwise from twelve o'clock. Children sit in its middle.
+ */
+export function Ring({
+  share,
+  size = 92,
+  stroke = 8,
+  color,
+  track,
+  children,
+}: {
+  share: number;
+  size?: number;
+  stroke?: number;
+  color: string;
+  track: string;
+  children?: ReactNode;
+}) {
+  const r = (size - stroke) / 2;
+  // Paths are immutable in this Skia: build them with a PathBuilder.
+  const circle = Skia.PathBuilder.Make().addCircle(size / 2, size / 2, r).build();
+  // Start the arc at twelve o'clock rather than three.
+  const arc = Skia.PathBuilder.Make()
+    .addArc({ x: stroke / 2, y: stroke / 2, width: size - stroke, height: size - stroke }, -90, 359.99)
+    .build();
+  const end = Math.max(0, Math.min(1, share));
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Canvas style={StyleSheet.absoluteFill}>
+        <Path path={circle} color={track} style="stroke" strokeWidth={stroke} />
+        {end > 0 && <Path path={arc} color={color} style="stroke" strokeWidth={stroke} strokeCap="round" start={0} end={end} />}
+      </Canvas>
+      {children}
+    </View>
+  );
+}
+
+/** A grouped list on the desk: one card, rows split by hairlines. */
+export function List({ children }: { children: ReactNode[] }) {
+  const t = useTheme();
+  const rows = children.filter(Boolean);
+  return (
+    <View style={[styles.list, lift(t), { backgroundColor: t.surface }]}>
+      {rows.map((row, i) => (
+        <View key={i}>
+          {i > 0 && <View style={[styles.hair, { backgroundColor: t.line }]} />}
+          {row}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A small uppercase heading above a group, with an optional action on the right. */
+export function Eyebrow({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+  const t = useTheme();
+  return (
+    <View style={styles.eyebrow}>
+      <Text style={[styles.eyebrowText, { color: t.muted }]} accessibilityRole="header">
+        {title}
+      </Text>
+      {action && onAction && (
+        <Pressable onPress={onAction} hitSlop={10} accessibilityRole="button" style={styles.eyebrowAction}>
+          <Text style={[styles.sectionAction, { color: t.text }]}>{action}</Text>
+          <Feather name="chevron-right" size={15} color={t.text} />
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** When a note last changed: the time today, the weekday this week, else the date. */
+export function shortDate(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const days = (now.getTime() - d.getTime()) / 86_400_000;
+  if (days < 6) return d.toLocaleDateString(undefined, { weekday: 'short' });
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
 const styles = StyleSheet.create({
+  list: { borderRadius: 22, overflow: 'hidden' },
+  hair: { height: StyleSheet.hairlineWidth, marginLeft: 68 },
+  eyebrow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, marginBottom: -6 },
+  eyebrowText: { fontFamily: font.uiBold, fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase' },
+  eyebrowAction: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   card: { borderRadius: 22, padding: 18, gap: 10 },
   section: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 6 },
   sectionTitle: { fontFamily: font.display, fontSize: 22 },
   sectionAction: { fontFamily: font.uiMedium, fontSize: 14 },
+  quick: { alignItems: 'center', gap: 8, flex: 1 },
+  quickIcon: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  quickLabel: { fontFamily: font.uiMedium, fontSize: 13 },
   book: { borderTopRightRadius: 12, borderBottomRightRadius: 12, borderTopLeftRadius: 4, borderBottomLeftRadius: 4, overflow: 'hidden' },
   spine: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 12 },
   band: { position: 'absolute', right: 18, top: 0, bottom: 0, width: 5 },
@@ -199,7 +290,4 @@ const styles = StyleSheet.create({
   weekDay: { flex: 1, alignItems: 'center', gap: 6 },
   weekTrack: { width: '100%', maxWidth: 26, height: 44, borderRadius: 6, justifyContent: 'flex-end', overflow: 'hidden' },
   weekLabel: { fontSize: 12 },
-  quick: { alignItems: 'center', gap: 8, flex: 1 },
-  quickIcon: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  quickLabel: { fontFamily: font.uiMedium, fontSize: 13 },
 });
