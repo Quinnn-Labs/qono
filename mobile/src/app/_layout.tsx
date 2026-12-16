@@ -5,8 +5,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
-import { Fraunces_400Regular_Italic, Fraunces_600SemiBold } from '@expo-google-fonts/fraunces';
-import { Roboto_400Regular, Roboto_500Medium, Roboto_700Bold } from '@expo-google-fonts/roboto';
+import { Nunito_500Medium, Nunito_600SemiBold, Nunito_700Bold_Italic, Nunito_800ExtraBold } from '@expo-google-fonts/nunito';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -24,11 +23,10 @@ if (Platform.OS !== 'web') {
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
-    Fraunces_600SemiBold,
-    Fraunces_400Regular_Italic,
-    Roboto_400Regular,
-    Roboto_500Medium,
-    Roboto_700Bold,
+    Nunito_500Medium,
+    Nunito_600SemiBold,
+    Nunito_700Bold_Italic,
+    Nunito_800ExtraBold,
   });
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -66,10 +64,12 @@ function Routes() {
           <Stack.Screen name="subject/[id]" />
           <Stack.Screen name="subject/edit" options={{ presentation: 'modal' }} />
           <Stack.Screen name="search" options={{ animation: 'fade' }} />
-          <Stack.Screen name="import" options={{ presentation: 'modal' }} />
+          {/* A normal screen, not a sheet: iOS can fail to show the file picker over a sheet. */}
+          <Stack.Screen name="import" />
           <Stack.Screen name="goal" />
           <Stack.Screen name="record" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="settings" />
+          <Stack.Screen name="avatar" options={{ presentation: 'modal' }} />
           <Stack.Screen name="keys" />
           <Stack.Screen name="bin" />
           <Stack.Screen name="deck/[id]" />

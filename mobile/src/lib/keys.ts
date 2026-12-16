@@ -9,11 +9,21 @@ import { device as store } from './device';
 
 export type Provider = 'openai' | 'groq' | 'gemini' | 'claude';
 
-export const providers: { id: Provider; name: string; keyHint: string; where: string; speech: boolean }[] = [
-  { id: 'openai', name: 'OpenAI', keyHint: 'sk-…', where: 'platform.openai.com → API keys', speech: true },
-  { id: 'groq', name: 'Groq', keyHint: 'gsk_…', where: 'console.groq.com → API Keys', speech: true },
-  { id: 'gemini', name: 'Gemini', keyHint: 'AIza…', where: 'aistudio.google.com → Get API key', speech: true },
-  { id: 'claude', name: 'Claude', keyHint: 'sk-ant-…', where: 'console.anthropic.com → API keys', speech: false },
+export const providers: {
+  id: Provider;
+  name: string;
+  keyHint: string;
+  where: string;
+  /** The provider's page for making a key. */
+  url: string;
+  /** What the provider is good for here, in a few words. */
+  blurb: string;
+  speech: boolean;
+}[] = [
+  { id: 'openai', name: 'OpenAI', keyHint: 'sk-…', where: 'platform.openai.com → API keys', url: 'https://platform.openai.com/api-keys', blurb: 'Notes, answers and lectures', speech: true },
+  { id: 'groq', name: 'Groq', keyHint: 'gsk_…', where: 'console.groq.com → API Keys', url: 'https://console.groq.com/keys', blurb: 'Free tier · very fast · lectures too', speech: true },
+  { id: 'gemini', name: 'Gemini', keyHint: 'AIza…', where: 'aistudio.google.com → Get API key', url: 'https://aistudio.google.com/apikey', blurb: 'Free tier · notes, answers and lectures', speech: true },
+  { id: 'claude', name: 'Claude', keyHint: 'sk-ant-…', where: 'console.anthropic.com → API keys', url: 'https://console.anthropic.com/settings/keys', blurb: 'Notes and answers · no lectures', speech: false },
 ];
 
 export type SavedKey = { provider: Provider; key: string; textModel: string; speechModel: string };

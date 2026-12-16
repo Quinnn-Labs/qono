@@ -2,22 +2,23 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 
 import { dueByDeck, listDecks, progress } from '../../lib/data';
 import { message } from '../../lib/errors';
 import { getGoal } from '../../lib/goal';
-import { listNotes, Note, NoteKind, preview } from '../../lib/notes';
+import { listNotes, Note, NoteKind } from '../../lib/notes';
+import { useAvatar } from '../../lib/avatar';
 import { useSession } from '../../lib/session';
-import { listSubjects, Subject } from '../../lib/subjects';
+import { listSubjects } from '../../lib/subjects';
 import { useLoad } from '../../lib/useLoad';
 import { importDocument, startNote } from '../../notes/actions';
-import type { IconName } from '../../ui/Buttons';
-import { Card, Eyebrow, List, NewNotebook, Notebook, Ring, shortDate } from '../../ui/Desk';
+import { Avatar } from '../../ui/Avatar';
+import { Card, Eyebrow, HeroCard, List, NewNotebook, Notebook, Ring, WeekDots } from '../../ui/Desk';
 import { NAV_CLEARANCE, NavItem, RadialNav } from '../../ui/RadialNav';
+import { CaptureTile, NoteRow } from '../../ui/Rows';
 import { Screen } from '../../ui/Screen';
 import { Muted } from '../../ui/Text';
-import { font, lift, tint, useTheme } from '../../ui/theme';
+import { font, tint, useTheme } from '../../ui/theme';
 
 const places: NavItem[] = [
   { href: '/notes', label: 'Notes', icon: 'edit-3' },
@@ -61,12 +62,7 @@ export default function DeskScreen() {
 
   const name = user?.displayName?.trim() ?? '';
   const firstName = name.split(' ')[0];
-  const initials = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('');
+  const avatar = useAvatar(user);
   const subjectOf = (n: Note) => data?.subjects.find((s) => s.id === n.subjectId);
 
   return (
@@ -81,7 +77,7 @@ export default function DeskScreen() {
               {greeting()}
               {firstName ? ',' : ''}
               {firstName ? (
-                <Text style={[styles.helloName, { color: t.muted }]}>
+                <Text style={[styles.helloName, { color: t.coral }]}>
                   {'\n'}
                   {firstName}
                 </Text>
@@ -93,13 +89,9 @@ export default function DeskScreen() {
             accessibilityRole="button"
             accessibilityLabel="Settings"
             hitSlop={8}
-            style={({ pressed }) => [styles.avatar, { backgroundColor: t.surface, borderColor: t.line, opacity: pressed ? 0.7 : 1 }]}
+            style={({ pressed }) => [styles.avatar, { borderColor: t.surface, opacity: pressed ? 0.7 : 1 }]}
           >
-            {initials ? (
-              <Text style={[styles.avatarText, { color: t.text }]}>{initials}</Text>
-            ) : (
-              <Feather name="user" size={18} color={t.text} />
-            )}
+            <Avatar url={avatar.url} name={name} size={44} />
           </Pressable>
         </View>
 
@@ -122,10 +114,10 @@ export default function DeskScreen() {
 
             <Eyebrow title="Capture" />
             <View style={styles.quickRow}>
-              <Capture icon="type" label="Type" busy={starting === 'typed'} color={t.navy} onPress={() => start('typed')} />
-              <Capture icon="pen-tool" label="Write" busy={starting === 'handwritten'} color={t.coral} onPress={() => start('handwritten')} />
-              <Capture icon="mic" label="Record" color={t.leaf} onPress={() => start('lecture')} />
-              <Capture icon="file-text" label="Import" color={t.sun} onPress={() => importDocument()} />
+              <CaptureTile icon="type" label="Type" busy={starting === 'typed'} color={t.navy} onPress={() => start('typed')} />
+              <CaptureTile icon="pen-tool" label="Write" busy={starting === 'handwritten'} color={t.coral} onPress={() => start('handwritten')} />
+              <CaptureTile icon="mic" label="Record" color={t.leaf} onPress={() => start('lecture')} />
+              <CaptureTile icon="file-text" label="Import" color={t.sun} onPress={() => importDocument()} />
             </View>
 
             <Eyebrow title="Subjects" action={data.subjects.length ? 'All notes' : undefined} onAction={() => router.push('/notes')} />
@@ -152,7 +144,7 @@ export default function DeskScreen() {
             ) : (
               <List>
                 {data.notes.slice(0, 5).map((n) => (
-                  <NoteRow key={n.id} note={n} subject={subjectOf(n)} />
+                  <NoteRow key={n.id} note={n} subject={subjectOf(n)} onChanged={refresh} />
                 ))}
               </List>
             )}
@@ -166,7 +158,7 @@ export default function DeskScreen() {
 }
 
 /**
- * Today, as the desk's one dark card: the cards still due, the streak, a ring
+ * Today, as the desk's one bright card: the cards still due, the streak, a ring
  * for the daily goal, and the week's habit underneath.
  */
 function TodayCard({
@@ -185,118 +177,47 @@ function TodayCard({
   const t = useTheme();
   const met = done >= goal;
   const share = goal > 0 ? done / goal : 0;
-  const ink = t.onSheet;
-  const dim = tint(ink, 0.55);
-  const faint = tint(ink, 0.14);
+  const ink = t.onHero;
+  const dim = tint(ink, 0.82);
+  const faint = tint(ink, 0.28);
   return (
-    <View style={[styles.today, lift(t, 2)]}>
-      <LinearGradient colors={[t.sheetHigh, t.sheet]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+    <HeroCard>
       <View style={styles.todayTop}>
         <View style={{ flex: 1, gap: 8 }}>
           <Text style={[styles.todayEyebrow, { color: dim }]}>TODAY</Text>
           <Text style={[styles.todayTitle, { color: ink }]}>
-            {due > 0 ? `${due} ${due === 1 ? 'card' : 'cards'} to review` : met ? 'Goal met.' : 'All caught up.'}
+            {due > 0 ? `${due} ${due === 1 ? 'card' : 'cards'} to review` : met ? 'Goal met!' : 'All caught up!'}
           </Text>
           <Pressable
             onPress={() => router.push('/goal')}
             accessibilityRole="button"
             accessibilityLabel={`${streak} day streak. Daily goal and reminders`}
             hitSlop={8}
-            style={styles.streak}
+            style={[styles.streak, { backgroundColor: tint(ink, 0.22) }]}
           >
-            <Feather name="zap" size={14} color={streak > 0 ? t.sun : dim} />
-            <Text style={[styles.streakText, { color: streak > 0 ? ink : dim }]}>
-              {streak > 0 ? `${streak}-day streak` : 'Start a streak today'}
-            </Text>
-            <Feather name="chevron-right" size={14} color={dim} />
+            <Feather name="zap" size={14} color={ink} />
+            <Text style={[styles.streakText, { color: ink }]}>{streak > 0 ? `${streak}-day streak` : 'Start a streak'}</Text>
           </Pressable>
         </View>
-        <Ring share={share} color={met ? t.leaf : t.sun} track={faint}>
+        <Ring share={share} color={ink} track={faint} size={96} stroke={9}>
           <Text style={[styles.ringNum, { color: ink }]}>{done}</Text>
           <Text style={[styles.ringOf, { color: dim }]}>of {goal}</Text>
         </Ring>
       </View>
 
-      <View style={styles.week}>
-        {week.map(({ day, count }, i) => {
-          const today = i === week.length - 1;
-          const hit = goal > 0 && count >= goal;
-          return (
-            <View key={i} style={styles.weekDay} accessibilityLabel={`${day.toLocaleDateString(undefined, { weekday: 'long' })}: ${count} cards`}>
-              <View
-                style={[
-                  styles.weekDot,
-                  { backgroundColor: hit ? t.leaf : count > 0 ? t.sun : faint },
-                  today && { borderWidth: 2, borderColor: ink },
-                ]}
-              />
-              <Text style={[styles.weekLabel, { color: today ? ink : dim }]}>{day.toLocaleDateString(undefined, { weekday: 'narrow' })}</Text>
-            </View>
-          );
-        })}
-      </View>
+      <WeekDots week={week} goal={goal} />
 
       {due > 0 && (
         <Pressable
           onPress={() => router.push('/study/due')}
           accessibilityRole="button"
-          style={({ pressed }) => [styles.review, { backgroundColor: ink, opacity: pressed ? 0.85 : 1 }]}
+          style={({ pressed }) => [styles.review, { backgroundColor: ink, transform: [{ scale: pressed ? 0.98 : 1 }] }]}
         >
-          <Text style={[styles.reviewText, { color: t.sheet }]}>Start review</Text>
-          <Feather name="arrow-right" size={17} color={t.sheet} />
+          <Text style={[styles.reviewText, { color: t.heroTo }]}>Start review</Text>
+          <Feather name="arrow-right" size={18} color={t.heroTo} />
         </Pressable>
       )}
-    </View>
-  );
-}
-
-/** A way to start a note: a tile with the kind's colour. */
-function Capture({ icon, label, color, busy, onPress }: { icon: IconName; label: string; color: string; busy?: boolean; onPress: () => void }) {
-  const t = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={busy}
-      accessibilityRole="button"
-      accessibilityLabel={`${label} a note`}
-      style={({ pressed }) => [styles.capture, lift(t), { backgroundColor: t.surface, transform: [{ scale: pressed ? 0.96 : 1 }] }]}
-    >
-      <View style={[styles.captureIcon, { backgroundColor: tint(color, 0.14) }]}>
-        {busy ? <ActivityIndicator size="small" color={color} /> : <Feather name={icon} size={20} color={color} />}
-      </View>
-      <Text style={[styles.captureLabel, { color: t.text }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function NoteRow({ note, subject }: { note: Note; subject: Subject | undefined }) {
-  const t = useTheme();
-  const icon: IconName = note.kind === 'lecture' ? 'mic' : note.kind === 'handwritten' ? 'pen-tool' : 'type';
-  const text = preview(note);
-  const color = subject?.color ?? t.muted;
-  return (
-    <Pressable
-      onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
-      accessibilityRole="button"
-      accessibilityLabel={note.title || 'Untitled'}
-      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? t.surfaceStrong : 'transparent' }]}
-    >
-      <View style={[styles.rowIcon, { backgroundColor: tint(color, 0.14) }]}>
-        <Feather name={icon} size={17} color={color} />
-      </View>
-      <View style={{ flex: 1, gap: 3 }}>
-        <View style={styles.rowTop}>
-          <Text style={[styles.rowTitle, { color: t.text }]} numberOfLines={1}>
-            {note.title || 'Untitled'}
-          </Text>
-          <Text style={[styles.rowDate, { color: t.faint }]}>{shortDate(note.updatedAt)}</Text>
-        </View>
-        <Text style={[styles.rowSub, { color: t.muted }]} numberOfLines={1}>
-          {subject ? `${subject.name} · ` : ''}
-          {text || 'Empty note'}
-        </Text>
-      </View>
-    </Pressable>
+    </HeroCard>
   );
 }
 
@@ -312,37 +233,22 @@ function countLabel(n: number): string {
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 16, marginBottom: 4 },
   date: { fontFamily: font.uiBold, fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase' },
-  hello: { fontFamily: font.display, fontSize: 38, lineHeight: 44, letterSpacing: -0.6 },
-  helloName: { fontFamily: font.displayItalic },
-  avatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  avatarText: { fontFamily: font.uiBold, fontSize: 15, letterSpacing: 0.5 },
+  hello: { fontFamily: font.display, fontSize: 34, lineHeight: 42, letterSpacing: -0.4 },
+  helloName: { fontFamily: font.display },
+  avatar: { borderRadius: 26, borderWidth: 3, marginTop: 2 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, borderRadius: 24, paddingHorizontal: 18, borderWidth: 1 },
   searchText: { fontFamily: font.ui, fontSize: 15 },
-  today: { borderRadius: 28, padding: 22, gap: 22, overflow: 'hidden' },
   todayTop: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   todayEyebrow: { fontFamily: font.uiBold, fontSize: 11, letterSpacing: 1.6 },
-  todayTitle: { fontFamily: font.display, fontSize: 27, lineHeight: 32, letterSpacing: -0.3 },
-  streak: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
-  streakText: { fontFamily: font.uiMedium, fontSize: 14 },
-  ringNum: { fontFamily: font.display, fontSize: 26, lineHeight: 28 },
+  todayTitle: { fontFamily: font.display, fontSize: 26, lineHeight: 32 },
+  streak: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 12, height: 30, borderRadius: 15 },
+  streakText: { fontFamily: font.uiBold, fontSize: 13 },
+  ringNum: { fontFamily: font.display, fontSize: 28, lineHeight: 32 },
   ringOf: { fontFamily: font.uiMedium, fontSize: 11 },
-  week: { flexDirection: 'row', justifyContent: 'space-between' },
-  weekDay: { alignItems: 'center', gap: 8, flex: 1 },
-  weekDot: { width: 14, height: 14, borderRadius: 7 },
-  weekLabel: { fontFamily: font.uiMedium, fontSize: 12 },
   review: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 50, borderRadius: 25 },
   reviewText: { fontFamily: font.uiBold, fontSize: 16 },
   quickRow: { flexDirection: 'row', gap: 10 },
-  capture: { flex: 1, alignItems: 'center', gap: 10, paddingVertical: 16, borderRadius: 20 },
-  captureIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  captureLabel: { fontFamily: font.uiMedium, fontSize: 13 },
   shelfOuter: { marginHorizontal: -24 },
   shelf: { gap: 16, paddingHorizontal: 24, paddingVertical: 10 },
   emptyTitle: { fontFamily: font.display, fontSize: 20 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 14 },
-  rowIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  rowTop: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
-  rowTitle: { flex: 1, fontFamily: font.display, fontSize: 17 },
-  rowDate: { fontFamily: font.ui, fontSize: 12 },
-  rowSub: { fontFamily: font.ui, fontSize: 14 },
 });

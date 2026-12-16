@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { Feather } from '@expo/vector-icons';
@@ -9,15 +9,18 @@ import { message } from '../lib/errors';
 import { interlude } from '../lib/interlude';
 import { listSubjects } from '../lib/subjects';
 import { useLoad } from '../lib/useLoad';
-import { Chip, PillButton } from '../ui/Buttons';
-import { Card } from '../ui/Desk';
+import { Chip, IconName, PillButton } from '../ui/Buttons';
 import { Screen, TopBar } from '../ui/Screen';
-import { Body, Label, Muted, Title } from '../ui/Text';
-import { font, tint, useTheme } from '../ui/theme';
+import { Label, Muted, Title } from '../ui/Text';
+import { font, lift, tint, useTheme } from '../ui/theme';
+import { LinearGradient } from 'expo-linear-gradient';
 
 const PDF = 'application/pdf';
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const MAX_BYTES = 25 * 1024 * 1024;
+
+// What happens after Make it a note, in order.
+const STAGES = ['Uploading', 'Reading it'] as const;
 
 type Picked = { uri: string; name: string; type: string; size: number | null };
 
@@ -32,10 +35,15 @@ export default function ImportScreen() {
   const subjects = useLoad(listSubjects, [], { once: true });
   const [subject, setSubject] = useState<string | null>(params.subject ?? null);
   const [file, setFile] = useState<Picked | null>(null);
-  const [stage, setStage] = useState<string | null>(null);
+  const [stage, setStage] = useState<(typeof STAGES)[number] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Only one picker at a time: a second tap while it opens makes iOS refuse.
+  const picking = useRef(false);
+
   const pick = async () => {
+    if (picking.current || stage) return;
+    picking.current = true;
     setError(null);
     try {
       const res = await DocumentPicker.getDocumentAsync({ type: [PDF, PPTX], copyToCacheDirectory: true, multiple: false });
@@ -46,7 +54,16 @@ export default function ImportScreen() {
       if (a.size && a.size > MAX_BYTES) return setError('That file is over 25 MB. Split it, or export fewer pages.');
       setFile({ uri: a.uri, name: a.name, type, size: a.size ?? null });
     } catch (err) {
-      setError(message(err));
+      console.warn('[import] choosing a file failed', err);
+      // expo-document-picker on iOS stays "in progress" if its sheet never
+      // appeared, until the app is restarted.
+      setError(
+        String(err).includes('picking in progress')
+          ? 'The file picker got stuck. Close Qono completely, open it again, and try once more.'
+          : message(err),
+      );
+    } finally {
+      picking.current = false;
     }
   };
 
@@ -54,101 +71,199 @@ export default function ImportScreen() {
     if (!file) return;
     setError(null);
     try {
-      setStage('Uploading');
+      setStage(STAGES[0]);
       const blob = await (await fetch(file.uri)).blob();
       const typed = blob.type === file.type ? blob : new Blob([blob], { type: file.type });
       const upload = await interlude.storage.upload(typed, { fileName: file.name });
-      setStage('Reading it');
+      setStage(STAGES[1]);
       const note = await api.study.ImportDocument({ file_id: upload.id, subject_id: subject ?? '' });
       router.replace({ pathname: '/note/[id]', params: { id: note.id } });
     } catch (err) {
+      console.warn('[import] importing failed', err);
       setStage(null);
       setError(message(err));
     }
   };
 
+  const isPdf = file?.type === PDF;
+  const kindColor = isPdf ? t.coral : t.sun;
+
   return (
     <Screen
       footer={
         file ? (
-          <PillButton label={stage ?? 'Make it a note'} icon="arrow-right" busy={!!stage} onPress={go} />
+          <PillButton label={stage ? `${stage}…` : 'Make it a note'} icon="arrow-right" busy={!!stage} onPress={go} />
         ) : (
           <PillButton label="Choose a file" icon="folder" onPress={pick} />
         )
       }
     >
       <TopBar />
-      <Title>Import a document</Title>
-      <Body style={{ color: t.muted }}>
-        Turn lecture slides, handouts or a reading into a note. Then make flashcards, a quiz or a study guide from it.
-      </Body>
+      <View style={{ gap: 6 }}>
+        <Title>Import a document</Title>
+        <Muted>Turn slides, handouts or a reading into a note you can study from.</Muted>
+      </View>
 
       {file ? (
-        <Card color={t.sun}>
+        <View style={[styles.fileCard, lift(t, 2), { backgroundColor: t.surface }]}>
           <View style={styles.fileRow}>
-            <View style={[styles.fileIcon, { backgroundColor: tint(t.sun, 0.25) }]}>
-              <Feather name={file.type === PDF ? 'file-text' : 'monitor'} size={22} color={t.text} />
+            <View style={[styles.fileIcon, { backgroundColor: tint(kindColor, 0.16) }]}>
+              <Feather name={isPdf ? 'file-text' : 'monitor'} size={24} color={kindColor} />
+              <View style={[styles.fileTag, { backgroundColor: kindColor }]}>
+                <Text style={[styles.fileTagText, { color: t.onHero }]}>{isPdf ? 'PDF' : 'PPTX'}</Text>
+              </View>
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, gap: 2 }}>
               <Text style={[styles.fileName, { color: t.text }]} numberOfLines={2}>
                 {file.name}
               </Text>
-              <Muted style={{ fontSize: 13 }}>
-                {file.type === PDF ? 'PDF' : 'PowerPoint'}
-                {file.size ? ` · ${(file.size / 1024 / 1024).toFixed(1)} MB` : ''}
-              </Muted>
+              <Text style={[styles.fileMeta, { color: t.muted }]}>
+                {isPdf ? 'PDF' : 'PowerPoint'}
+                {file.size ? ` · ${size(file.size)}` : ''}
+              </Text>
             </View>
+            {!stage && (
+              <Pressable onPress={() => setFile(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remove file">
+                <Feather name="x" size={20} color={t.muted} />
+              </Pressable>
+            )}
           </View>
-          {!stage && <PillButton kind="ghost" label="Choose another" onPress={pick} />}
-        </Card>
+
+          {stage ? (
+            <View style={styles.steps}>
+              {STAGES.map((st, i) => {
+                const at = STAGES.indexOf(stage);
+                const done = i < at;
+                const now = i === at;
+                return (
+                  <View key={st} style={styles.step}>
+                    <View style={[styles.stepBar, { backgroundColor: done || now ? t.coral : t.surfaceStrong, opacity: now ? 0.6 : 1 }]} />
+                    <Text style={[styles.stepText, { color: done || now ? t.text : t.faint }]}>{st}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          ) : (
+            <Pressable onPress={pick} accessibilityRole="button" style={({ pressed }) => [styles.change, { backgroundColor: t.surfaceStrong, opacity: pressed ? 0.7 : 1 }]}>
+              <Feather name="refresh-cw" size={14} color={t.text} />
+              <Text style={[styles.changeText, { color: t.text }]}>Choose another</Text>
+            </Pressable>
+          )}
+        </View>
       ) : (
-        <Card>
-          <View style={styles.kinds}>
-            <Kind icon="file-text" title="PDF" text="Handouts, papers, slides saved as PDF" />
-            <Kind icon="monitor" title="PowerPoint" text="Slides (.pptx), with speaker notes" />
+        <Pressable
+          onPress={pick}
+          accessibilityRole="button"
+          accessibilityLabel="Choose a PDF or PowerPoint file"
+          style={({ pressed }) => [styles.drop, { borderColor: t.faint, backgroundColor: pressed ? t.surfaceStrong : t.surface }]}
+        >
+          <View style={styles.dropIcon}>
+            <LinearGradient colors={[t.heroFrom, t.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <Feather name="upload" size={26} color={t.onHero} />
           </View>
-          <Muted style={{ fontSize: 13 }}>
-            Qono reads the text in the file. For scanned pages, photograph them from Study instead.
-          </Muted>
-        </Card>
+          <Text style={[styles.dropTitle, { color: t.text }]}>Tap to choose a file</Text>
+          <Text style={[styles.dropSub, { color: t.muted }]}>PDF or PowerPoint · up to 25 MB</Text>
+        </Pressable>
       )}
+
+      {!file && (
+        <View style={styles.kinds}>
+          <Kind icon="file-text" color={t.coral} title="PDF" text="Handouts, papers, slides saved as PDF" />
+          <Kind icon="monitor" color={t.sun} title="PowerPoint" text="Slides with their speaker notes" />
+        </View>
+      )}
+
+      <View style={{ gap: 10 }}>
+        <Label>Then make</Label>
+        <View style={styles.outcomes}>
+          <Outcome icon="layers" color={t.sky} label="Flashcards" />
+          <Outcome icon="check-square" color={t.leaf} label="A quiz" />
+          <Outcome icon="book-open" color={t.navy} label="A study guide" />
+        </View>
+      </View>
 
       {subjects.data && subjects.data.length > 0 && (
         <View style={{ gap: 10 }}>
           <Label>File under</Label>
-          <View style={styles.chips}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsOuter} contentContainerStyle={styles.chips}>
             <Chip label="No subject" on={!subject} onPress={() => setSubject(null)} />
             {subjects.data.map((s) => (
               <Chip key={s.id} label={s.name} dot={s.color} on={subject === s.id} onPress={() => setSubject(s.id)} />
             ))}
-          </View>
+          </ScrollView>
         </View>
       )}
 
-      {error && <Muted style={{ color: t.danger }}>{error}</Muted>}
+      <View style={[styles.tip, { backgroundColor: tint(t.sky, 0.12) }]}>
+        <Feather name="camera" size={16} color={t.sky} />
+        <Text style={[styles.tipText, { color: t.text }]}>Scanned pages? Photograph them from Study instead, so Qono can read them.</Text>
+      </View>
+
+      {error && (
+        <View style={[styles.tip, { backgroundColor: t.dangerSoft }]}>
+          <Feather name="alert-circle" size={16} color={t.danger} />
+          <Text style={[styles.tipText, { color: t.danger }]}>{error}</Text>
+        </View>
+      )}
     </Screen>
   );
 }
 
-function Kind({ icon, title, text }: { icon: 'file-text' | 'monitor'; title: string; text: string }) {
+function size(bytes: number): string {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function Kind({ icon, color, title, text }: { icon: IconName; color: string; title: string; text: string }) {
   const t = useTheme();
   return (
-    <View style={styles.kind}>
-      <Feather name={icon} size={20} color={t.text} />
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.kindTitle, { color: t.text }]}>{title}</Text>
-        <Muted style={{ fontSize: 13 }}>{text}</Muted>
+    <View style={[styles.kind, lift(t), { backgroundColor: t.surface }]}>
+      <View style={[styles.kindIcon, { backgroundColor: tint(color, 0.16) }]}>
+        <Feather name={icon} size={18} color={color} />
       </View>
+      <Text style={[styles.kindTitle, { color: t.text }]}>{title}</Text>
+      <Text style={[styles.kindText, { color: t.muted }]}>{text}</Text>
+    </View>
+  );
+}
+
+function Outcome({ icon, color, label }: { icon: IconName; color: string; label: string }) {
+  const t = useTheme();
+  return (
+    <View style={[styles.outcome, { backgroundColor: tint(color, 0.12) }]}>
+      <Feather name={icon} size={14} color={color} />
+      <Text style={[styles.outcomeText, { color: t.text }]}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  drop: { alignItems: 'center', gap: 6, borderRadius: 24, borderWidth: 1.5, borderStyle: 'dashed', paddingVertical: 32, paddingHorizontal: 20 },
+  dropIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: 8 },
+  dropTitle: { fontFamily: font.display, fontSize: 19 },
+  dropSub: { fontFamily: font.uiMedium, fontSize: 13 },
+  kinds: { flexDirection: 'row', gap: 10 },
+  kind: { flex: 1, borderRadius: 20, padding: 14, gap: 6 },
+  kindIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  kindTitle: { fontFamily: font.uiBold, fontSize: 15 },
+  kindText: { fontFamily: font.ui, fontSize: 13, lineHeight: 18 },
+  outcomes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  outcome: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 14, paddingHorizontal: 12, height: 32 },
+  outcomeText: { fontFamily: font.uiBold, fontSize: 13 },
+  chipsOuter: { marginHorizontal: -24 },
+  chips: { flexDirection: 'row', gap: 8, paddingHorizontal: 24 },
+  tip: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 },
+  tipText: { flex: 1, fontFamily: font.uiMedium, fontSize: 14, lineHeight: 19 },
+  fileCard: { borderRadius: 24, padding: 16, gap: 14 },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  fileIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  fileName: { fontFamily: font.uiMedium, fontSize: 16 },
-  kinds: { gap: 14 },
-  kind: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  kindTitle: { fontFamily: font.uiMedium, fontSize: 16 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  fileIcon: { width: 56, height: 64, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  fileTag: { position: 'absolute', bottom: -6, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
+  fileTagText: { fontFamily: font.uiBold, fontSize: 9, letterSpacing: 0.5 },
+  fileName: { fontFamily: font.uiBold, fontSize: 16 },
+  fileMeta: { fontFamily: font.ui, fontSize: 13 },
+  change: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 14, height: 38 },
+  changeText: { fontFamily: font.uiBold, fontSize: 13 },
+  steps: { flexDirection: 'row', gap: 8 },
+  step: { flex: 1, gap: 6 },
+  stepBar: { height: 5, borderRadius: 3 },
+  stepText: { fontFamily: font.uiBold, fontSize: 12 },
 });

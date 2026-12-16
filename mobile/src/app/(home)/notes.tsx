@@ -8,7 +8,7 @@ import { message } from '../../lib/errors';
 import { listNotes, Note, NoteKind, preview } from '../../lib/notes';
 import { listSubjects, Subject } from '../../lib/subjects';
 import { useLoad } from '../../lib/useLoad';
-import { importDocument, startNote } from '../../notes/actions';
+import { importDocument, noteMenu, startNote } from '../../notes/actions';
 import { Chip, IconName, PillButton } from '../../ui/Buttons';
 import { Eyebrow, shortDate } from '../../ui/Desk';
 import { Illustration } from '../../ui/Illustration';
@@ -167,7 +167,7 @@ export default function NotesScreen() {
             <View style={styles.grid}>
               {g.notes.map((n) => (
                 <View key={n.id} style={{ width: cardWidth }}>
-                  <NoteCard note={n} subject={n.subjectId ? subjectById.get(n.subjectId) : undefined} />
+                  <NoteCard note={n} subject={n.subjectId ? subjectById.get(n.subjectId) : undefined} onChanged={refresh} />
                 </View>
               ))}
             </View>
@@ -258,7 +258,7 @@ function MenuRow({ icon, label, color, onPress }: { icon: IconName; label: strin
 }
 
 /** A note as an index card: its subject on top, a serif title, the first lines, and when. */
-function NoteCard({ note, subject }: { note: Note; subject?: Subject }) {
+function NoteCard({ note, subject, onChanged }: { note: Note; subject?: Subject; onChanged: () => void }) {
   const t = useTheme();
   const text = preview(note);
   const waiting = note.kind !== 'typed' && !note.text;
@@ -266,6 +266,7 @@ function NoteCard({ note, subject }: { note: Note; subject?: Subject }) {
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
+      onLongPress={() => noteMenu(note, onChanged)}
       accessibilityRole="button"
       accessibilityLabel={`${note.title || 'Untitled'}, ${kindName[note.kind]} note${subject ? `, ${subject.name}` : ''}`}
       style={({ pressed }) => [
@@ -280,6 +281,9 @@ function NoteCard({ note, subject }: { note: Note; subject?: Subject }) {
           {subject?.name ?? kindName[note.kind]}
         </Text>
         {note.pinned && <Feather name="bookmark" size={14} color={t.coral} />}
+        <Pressable onPress={() => noteMenu(note, onChanged)} hitSlop={12} accessibilityRole="button" accessibilityLabel={`More for ${note.title || 'Untitled'}`}>
+          <Feather name="more-horizontal" size={18} color={t.faint} />
+        </Pressable>
       </View>
       <Text style={[styles.cardTitle, { color: t.text }]} numberOfLines={3}>
         {note.title || 'Untitled'}

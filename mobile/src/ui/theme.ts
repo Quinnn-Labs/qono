@@ -14,6 +14,10 @@ const shared = {
   sky: '#5C8DB8',
   leaf: '#5E9C76', // done, caught up
   link: '#3E6FA8',
+  // The desk's bright card: morning sun into terracotta, with white on it.
+  heroFrom: '#F2B045',
+  heroTo: '#E2725A',
+  onHero: '#FFFFFF',
 } as const;
 
 export const light = {
@@ -30,8 +34,6 @@ export const light = {
   onButton: '#FBF8F2',
   // The editor's tool sheet is dark in both modes.
   sheet: '#2E2925',
-  // The lit corner of a dark card, for its gradient.
-  sheetHigh: '#3A322B',
   sheetKey: '#4A433C',
   sheetKeyOn: '#A39686',
   onSheet: '#FBF8F2',
@@ -63,8 +65,6 @@ export const dark: Palette = {
   button: '#F2EADD',
   onButton: '#1B1815',
   sheet: '#2E2925',
-  // The lit corner of a dark card, for its gradient.
-  sheetHigh: '#3A322B',
   sheetKey: '#4A433C',
   sheetKeyOn: '#A39686',
   onSheet: '#FBF8F2',
@@ -85,13 +85,14 @@ export function useTheme(): Palette {
   return useColorScheme() === 'dark' ? dark : light;
 }
 
+// One rounded, friendly typeface for everything: Nunito, heavy for
+// headlines. Loaded in the root layout.
 export const font = {
-  // A warm, bookish serif for headlines and titles.
-  display: 'Fraunces_600SemiBold',
-  displayItalic: 'Fraunces_400Regular_Italic',
-  ui: 'Roboto_400Regular',
-  uiMedium: 'Roboto_500Medium',
-  uiBold: 'Roboto_700Bold',
+  display: 'Nunito_800ExtraBold',
+  displayItalic: 'Nunito_700Bold_Italic',
+  ui: 'Nunito_500Medium',
+  uiMedium: 'Nunito_600SemiBold',
+  uiBold: 'Nunito_800ExtraBold',
 } as const;
 
 /** A soft card shadow, as if the card sits on the desk. */
@@ -115,6 +116,14 @@ export function tagColor(key: string): string {
   let h = 0;
   for (const ch of key.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return tagColors[h % tagColors.length]!;
+}
+
+/** A colour darkened towards black by amount (0–1), for a cover's shadowed side. */
+export function shade(hex: string, amount: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const k = 1 - Math.max(0, Math.min(1, amount));
+  const ch = (v: number) => Math.round(v * k).toString(16).padStart(2, '0');
+  return `#${ch((n >> 16) & 255)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
 }
 
 /** A colour's soft tint, for a subject's background wash. */

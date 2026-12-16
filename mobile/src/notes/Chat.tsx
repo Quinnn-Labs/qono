@@ -1,16 +1,19 @@
 import { ComponentRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
 import { api } from '../api';
 import { message } from '../lib/errors';
 import { listMessages, Message } from '../lib/notes';
-import { RoundButton } from '../ui/Buttons';
+import type { IconName } from '../ui/Buttons';
 import { ArtName, Illustration } from '../ui/Illustration';
 import { Markdown } from '../ui/Markdown';
 import { Muted } from '../ui/Text';
-import { font, useTheme } from '../ui/theme';
+import { font, lift, tint, useTheme } from '../ui/theme';
 
 /**
  * A chat with Qono about the learner's notes: one note (noteId) or all of
@@ -21,10 +24,13 @@ export function Chat({
   suggestions,
   empty,
   art,
+  title,
 }: {
   noteId: string | null;
   suggestions: string[];
   empty: string;
+  /** A big headline over the empty chat. */
+  title?: string;
   /** An illustration above the empty chat. */
   art?: ArtName;
 }) {
@@ -42,6 +48,7 @@ export function Chat({
   const send = async (q = draft) => {
     const question = q.trim();
     if (!question || thinking) return;
+    Haptics.selectionAsync().catch(() => {});
     setDraft('');
     setError(null);
     const mine: Message = { id: `local-${Date.now()}`, role: 'learner', text: question, sources: [], createdAt: new Date().toISOString() };
@@ -60,6 +67,8 @@ export function Chat({
     }
   };
 
+  const canSend = !!draft.trim() && !thinking;
+
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
@@ -67,34 +76,56 @@ export function Chat({
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
         {!messages && !error && <ActivityIndicator color={t.text} />}
         {messages?.length === 0 && (
-          <View style={{ gap: 14 }}>
-            {art && <Illustration name={art} width={260} />}
-            <Muted>{empty}</Muted>
-            {suggestions.map((s) => (
-              <Pressable key={s} onPress={() => send(s)} accessibilityRole="button" style={[styles.suggestion, { backgroundColor: t.surface }]}>
-                <Text style={[styles.suggestionText, { color: t.text }]}>{s}</Text>
-                <Feather name="arrow-up-right" size={16} color={t.muted} />
-              </Pressable>
-            ))}
+          <View style={styles.empty}>
+            {art ? <Illustration name={art} width={240} /> : <Orb size={72} />}
+            {title && <Text style={[styles.emptyTitle, { color: t.text }]}>{title}</Text>}
+            <Muted style={{ textAlign: 'center', maxWidth: 320 }}>{empty}</Muted>
+            <View style={styles.suggestions}>
+              {suggestions.map((s, i) => {
+                const look = looks[i % looks.length]!;
+                const color = t[look.color];
+                return (
+                  <Pressable
+                    key={s}
+                    onPress={() => send(s)}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.suggestion, lift(t), { backgroundColor: t.surface, transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+                  >
+                    <View style={[styles.suggestionIcon, { backgroundColor: tint(color, 0.16) }]}>
+                      <Feather name={look.icon} size={17} color={color} />
+                    </View>
+                    <Text style={[styles.suggestionText, { color: t.text }]}>{s}</Text>
+                    <Feather name="arrow-up-right" size={17} color={t.faint} />
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
         )}
         {messages?.map((m) =>
           m.role === 'learner' ? (
-            <View key={m.id} style={[styles.mine, { backgroundColor: t.button }]}>
-              <Text style={[styles.mineText, { color: t.onButton }]}>{m.text}</Text>
+            <View key={m.id} style={[styles.mine, { backgroundColor: t.coral }]}>
+              <Text style={[styles.mineText, { color: t.onHero }]}>{m.text}</Text>
             </View>
           ) : (
             <View key={m.id} style={styles.theirs}>
-              <Markdown
-                text={m.text}
-                onCite={(n) => {
-                  const src = m.sources[n - 1] ?? m.sources[0];
-                  if (src) router.push({ pathname: '/note/[id]', params: { id: src.id } });
-                }}
-              />
+              <View style={styles.who}>
+                <Orb size={26} />
+                <Text style={[styles.whoText, { color: t.muted }]}>Qono</Text>
+              </View>
+              <View style={[styles.answer, lift(t), { backgroundColor: t.surface }]}>
+                <Markdown
+                  text={m.text}
+                  onCite={(n) => {
+                    const src = m.sources[n - 1] ?? m.sources[0];
+                    if (src) router.push({ pathname: '/note/[id]', params: { id: src.id } });
+                  }}
+                />
+              </View>
               {m.sources.length > 0 && !noteId && (
                 <View style={styles.sources}>
                   {m.sources.map((s, i) => (
@@ -102,10 +133,14 @@ export function Chat({
                       key={s.id}
                       onPress={() => router.push({ pathname: '/note/[id]', params: { id: s.id } })}
                       accessibilityRole="link"
-                      style={[styles.source, { backgroundColor: t.surface }]}
+                      accessibilityLabel={`Source ${i + 1}: ${s.title}`}
+                      style={({ pressed }) => [styles.source, { backgroundColor: t.surface, borderColor: t.line, opacity: pressed ? 0.7 : 1 }]}
                     >
+                      <View style={[styles.sourceNum, { backgroundColor: tint(t.coral, 0.16) }]}>
+                        <Text style={[styles.sourceNumText, { color: t.coral }]}>{i + 1}</Text>
+                      </View>
                       <Text style={[styles.sourceText, { color: t.text }]} numberOfLines={1}>
-                        {i + 1}. {s.title}
+                        {s.title || 'Untitled'}
                       </Text>
                     </Pressable>
                   ))}
@@ -114,11 +149,28 @@ export function Chat({
             </View>
           ),
         )}
-        {thinking && <ActivityIndicator color={t.text} style={{ alignSelf: 'flex-start' }} />}
-        {error && <Text style={[styles.error, { color: t.danger }]}>{error}</Text>}
+        {thinking && (
+          <View style={styles.theirs}>
+            <View style={styles.who}>
+              <Orb size={26} />
+              <Text style={[styles.whoText, { color: t.muted }]}>Qono is thinking</Text>
+            </View>
+            <View style={[styles.answer, styles.typing, lift(t), { backgroundColor: t.surface }]}>
+              <Dot delay={0} />
+              <Dot delay={160} />
+              <Dot delay={320} />
+            </View>
+          </View>
+        )}
+        {error && (
+          <View style={[styles.error, { backgroundColor: t.dangerSoft }]}>
+            <Feather name="alert-circle" size={16} color={t.danger} />
+            <Text style={[styles.errorText, { color: t.danger }]}>{error}</Text>
+          </View>
+        )}
       </ScrollView>
 
-      <View style={[styles.composer, { borderColor: t.line }]}>
+      <View style={[styles.composer, lift(t, 2), { backgroundColor: t.surface, borderColor: t.line }]}>
         <TextInput
           value={draft}
           onChangeText={setDraft}
@@ -127,26 +179,80 @@ export function Chat({
           multiline
           submitBehavior="submit"
           onSubmitEditing={() => send()}
-          style={[styles.input, { backgroundColor: t.surface, color: t.text }]}
+          style={[styles.input, { color: t.text }]}
           accessibilityLabel="Your question"
         />
-        <RoundButton icon="arrow-up" label="Ask" onPress={() => send()} disabled={!draft.trim() || thinking} />
+        <Pressable
+          onPress={() => send()}
+          disabled={!canSend}
+          accessibilityRole="button"
+          accessibilityLabel="Ask"
+          hitSlop={6}
+          style={({ pressed }) => [styles.send, { opacity: canSend ? 1 : 0.35, transform: [{ scale: pressed ? 0.92 : 1 }] }]}
+        >
+          <LinearGradient colors={[t.heroFrom, t.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <Feather name="arrow-up" size={20} color={t.onHero} />
+        </Pressable>
       </View>
     </View>
   );
 }
 
+// Each suggestion gets a colour and an icon, in turn.
+const looks: { icon: IconName; color: 'sun' | 'sky' | 'leaf' | 'coral' }[] = [
+  { icon: 'compass', color: 'sun' },
+  { icon: 'zap', color: 'sky' },
+  { icon: 'target', color: 'leaf' },
+  { icon: 'star', color: 'coral' },
+];
+
+/** Qono's mark: a small sun with sparkles in it. */
+function Orb({ size }: { size: number }) {
+  const t = useTheme();
+  return (
+    <View style={[styles.orb, { width: size, height: size, borderRadius: size / 2 }]}>
+      <LinearGradient colors={[t.heroFrom, t.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <MaterialCommunityIcons name="creation" size={size * 0.5} color={t.onHero} />
+    </View>
+  );
+}
+
+/** One of three dots that bob in turn while Qono thinks. */
+function Dot({ delay }: { delay: number }) {
+  const t = useTheme();
+  const y = useSharedValue(0);
+  useEffect(() => {
+    y.value = withDelay(delay, withRepeat(withSequence(withTiming(-5, { duration: 280 }), withTiming(0, { duration: 280 })), -1));
+  }, [delay, y]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }], opacity: 0.5 + (-y.value / 5) * 0.5 }));
+  return <Animated.View style={[styles.dot, { backgroundColor: t.coral }, style]} />;
+}
+
 const styles = StyleSheet.create({
-  list: { gap: 16, paddingVertical: 12 },
-  suggestion: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 18, paddingHorizontal: 18, paddingVertical: 14 },
-  suggestionText: { flex: 1, fontFamily: font.ui, fontSize: 15 },
-  mine: { alignSelf: 'flex-end', maxWidth: '85%', borderRadius: 22, borderBottomRightRadius: 6, paddingHorizontal: 16, paddingVertical: 11 },
-  mineText: { fontFamily: font.ui, fontSize: 16, lineHeight: 23 },
-  theirs: { alignSelf: 'stretch', gap: 10 },
+  list: { gap: 18, paddingVertical: 16 },
+  empty: { alignItems: 'center', gap: 12, paddingTop: 12 },
+  emptyTitle: { fontFamily: font.display, fontSize: 28, lineHeight: 34, textAlign: 'center', marginTop: 4 },
+  suggestions: { alignSelf: 'stretch', gap: 10, marginTop: 12 },
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 12 },
+  suggestionIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  suggestionText: { flex: 1, fontFamily: font.uiMedium, fontSize: 15, lineHeight: 20 },
+  mine: { alignSelf: 'flex-end', maxWidth: '82%', borderRadius: 22, borderBottomRightRadius: 6, paddingHorizontal: 16, paddingVertical: 11 },
+  mineText: { fontFamily: font.uiMedium, fontSize: 16, lineHeight: 23 },
+  theirs: { alignSelf: 'stretch', gap: 8 },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  whoText: { fontFamily: font.uiBold, fontSize: 13 },
+  answer: { borderRadius: 22, borderTopLeftRadius: 6, paddingHorizontal: 16, paddingVertical: 14 },
+  typing: { flexDirection: 'row', gap: 6, alignSelf: 'flex-start', paddingVertical: 18 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  orb: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   sources: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  source: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 7, maxWidth: 240 },
-  sourceText: { fontFamily: font.uiMedium, fontSize: 13 },
-  error: { fontFamily: font.uiMedium },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  input: { flex: 1, minHeight: 44, maxHeight: 140, borderRadius: 22, paddingHorizontal: 16, paddingTop: 11, paddingBottom: 11, fontFamily: font.ui, fontSize: 16 },
+  source: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, borderWidth: 1, paddingLeft: 5, paddingRight: 12, height: 32, maxWidth: 240 },
+  sourceNum: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  sourceNumText: { fontFamily: font.uiBold, fontSize: 12 },
+  sourceText: { flexShrink: 1, fontFamily: font.uiMedium, fontSize: 13 },
+  error: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 },
+  errorText: { flex: 1, fontFamily: font.uiMedium, fontSize: 14 },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderRadius: 26, borderWidth: 1, padding: 6, paddingLeft: 18, marginBottom: 4 },
+  input: { flex: 1, minHeight: 40, maxHeight: 140, paddingTop: 10, paddingBottom: 10, fontFamily: font.ui, fontSize: 16 },
+  send: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
 });

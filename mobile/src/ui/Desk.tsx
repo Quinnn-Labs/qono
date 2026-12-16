@@ -5,8 +5,8 @@ import { ReactNode } from 'react';
 import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
+import { LinearGradient } from 'expo-linear-gradient';
 
-import type { IconName } from './Buttons';
 import { font, lift, tint, useTheme } from './theme';
 
 /** A card on the desk. Pressable when given onPress. */
@@ -134,50 +134,51 @@ export function GoalBar({ done, goal }: { done: number; goal: number }) {
   );
 }
 
-/** The last seven days as small bars: a reviewing habit at a glance. */
-export function WeekStrip({ week, goal }: { week: { day: Date; count: number }[]; goal: number }) {
+/**
+ * The desk's bright card: a sun-to-terracotta gradient with two soft glows.
+ * Put white (theme.onHero) content on it.
+ */
+export function HeroCard({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
   return (
-    <View style={styles.week}>
+    <View style={[styles.hero, lift(t, 2), style]}>
+      <LinearGradient colors={[t.heroFrom, t.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={[styles.glow, { backgroundColor: tint(t.onHero, 0.12), width: 220, height: 220, top: -90, right: -70 }]} />
+      <View style={[styles.glow, { backgroundColor: tint(t.onHero, 0.1), width: 120, height: 120, bottom: -50, left: -30 }]} />
+      {children}
+    </View>
+  );
+}
+
+/** The last seven days on a hero card: a filled dot for a day with reviews, a tick when the goal was met. */
+export function WeekDots({ week, goal }: { week: { day: Date; count: number }[]; goal: number }) {
+  const t = useTheme();
+  const ink = t.onHero;
+  const dim = tint(ink, 0.82);
+  const faint = tint(ink, 0.28);
+  return (
+    <View style={styles.weekDots}>
       {week.map(({ day, count }, i) => {
-        const share = goal > 0 ? Math.min(1, count / goal) : 0;
         const today = i === week.length - 1;
+        const hit = goal > 0 && count >= goal;
         return (
-          <View key={i} style={styles.weekDay} accessibilityLabel={`${day.toLocaleDateString(undefined, { weekday: 'long' })}: ${count} cards`}>
-            <View style={[styles.weekTrack, { backgroundColor: t.surfaceStrong }]}>
-              <View
-                style={{
-                  height: `${Math.max(count > 0 ? 12 : 0, share * 100)}%`,
-                  backgroundColor: share >= 1 ? t.leaf : t.sun,
-                  borderRadius: 4,
-                }}
-              />
+          <View key={i} style={styles.weekDotDay} accessibilityLabel={`${day.toLocaleDateString(undefined, { weekday: 'long' })}: ${count} cards`}>
+            <View
+              style={[
+                styles.weekDot,
+                { backgroundColor: count > 0 ? ink : faint },
+                today && count === 0 && { backgroundColor: 'transparent', borderWidth: 2, borderColor: ink },
+              ]}
+            >
+              {hit && <Feather name="check" size={13} color={t.heroTo} />}
             </View>
-            <Text style={[styles.weekLabel, { color: today ? t.text : t.faint, fontFamily: today ? font.uiBold : font.ui }]}>
+            <Text style={[styles.weekDotLabel, { color: today ? ink : dim, fontFamily: today ? font.uiBold : font.uiMedium }]}>
               {day.toLocaleDateString(undefined, { weekday: 'narrow' })}
             </Text>
           </View>
         );
       })}
     </View>
-  );
-}
-
-/** A small quick action: an icon in a soft square, with a word under it. */
-export function QuickAction({ icon, label, onPress, color }: { icon: IconName; label: string; onPress: () => void; color: string }) {
-  const t = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [styles.quick, { opacity: pressed ? 0.7 : 1 }]}
-    >
-      <View style={[styles.quickIcon, { backgroundColor: tint(color, 0.16) }]}>
-        <Feather name={icon} size={22} color={color} />
-      </View>
-      <Text style={[styles.quickLabel, { color: t.text }]}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -264,6 +265,12 @@ export function shortDate(iso: string): string {
 }
 
 const styles = StyleSheet.create({
+  hero: { borderRadius: 28, padding: 22, gap: 22, overflow: 'hidden' },
+  glow: { position: 'absolute', borderRadius: 999 },
+  weekDots: { flexDirection: 'row', justifyContent: 'space-between' },
+  weekDotDay: { alignItems: 'center', gap: 8, flex: 1 },
+  weekDot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  weekDotLabel: { fontSize: 12 },
   list: { borderRadius: 22, overflow: 'hidden' },
   hair: { height: StyleSheet.hairlineWidth, marginLeft: 68 },
   eyebrow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, marginBottom: -6 },
@@ -273,9 +280,6 @@ const styles = StyleSheet.create({
   section: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 6 },
   sectionTitle: { fontFamily: font.display, fontSize: 22 },
   sectionAction: { fontFamily: font.uiMedium, fontSize: 14 },
-  quick: { alignItems: 'center', gap: 8, flex: 1 },
-  quickIcon: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  quickLabel: { fontFamily: font.uiMedium, fontSize: 13 },
   book: { borderTopRightRadius: 12, borderBottomRightRadius: 12, borderTopLeftRadius: 4, borderBottomLeftRadius: 4, overflow: 'hidden' },
   spine: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 12 },
   band: { position: 'absolute', right: 18, top: 0, bottom: 0, width: 5 },
@@ -286,8 +290,4 @@ const styles = StyleSheet.create({
   newBookText: { fontFamily: font.uiMedium, fontSize: 13 },
   track: { height: 10, borderRadius: 5, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 5 },
-  week: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  weekDay: { flex: 1, alignItems: 'center', gap: 6 },
-  weekTrack: { width: '100%', maxWidth: 26, height: 44, borderRadius: 6, justifyContent: 'flex-end', overflow: 'hidden' },
-  weekLabel: { fontSize: 12 },
 });
