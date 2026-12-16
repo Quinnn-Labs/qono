@@ -10,7 +10,7 @@ import { useLoad } from '../../lib/useLoad';
 import { Chip, PillButton } from '../../ui/Buttons';
 import { GoalBar } from '../../ui/Desk';
 import { Illustration } from '../../ui/Illustration';
-import { Screen } from '../../ui/Screen';
+import { Screen, TopBar } from '../../ui/Screen';
 import { Display, Label, Muted } from '../../ui/Text';
 import { font, lift, tagColor, useTheme } from '../../ui/theme';
 
@@ -31,6 +31,7 @@ export default function StudyScreen() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
+      <TopBar />
       <View style={{ gap: 4, marginTop: 12 }}>
         <Display>Study</Display>
         <Muted>

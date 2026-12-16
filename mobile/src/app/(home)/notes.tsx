@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { message } from '../../lib/errors';
 import { listNotes, Note, NoteKind, preview } from '../../lib/notes';
@@ -11,7 +12,7 @@ import { importDocument, startNote } from '../../notes/actions';
 import { Chip, IconName, PillButton, RoundButton } from '../../ui/Buttons';
 import { Card } from '../../ui/Desk';
 import { Illustration } from '../../ui/Illustration';
-import { Screen } from '../../ui/Screen';
+import { Screen, TopBar } from '../../ui/Screen';
 import { Display, Muted, Title } from '../../ui/Text';
 import { font, lift, useTheme } from '../../ui/theme';
 
@@ -32,6 +33,7 @@ async function load() {
 export default function NotesScreen() {
   const t = useTheme();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { data, error, refreshing, refresh } = useLoad(load, []);
   const notes = data?.notes;
   const subjects = data?.subjects ?? [];
@@ -70,6 +72,7 @@ export default function NotesScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Screen wide refreshing={refreshing} onRefresh={refresh}>
+        <TopBar />
         <View style={styles.head}>
           <Display>Notes</Display>
         </View>
@@ -143,7 +146,7 @@ export default function NotesScreen() {
       </Screen>
 
       {notes && notes.length > 0 && (
-        <View style={styles.fab} pointerEvents="box-none">
+        <View style={[styles.fab, { bottom: insets.bottom + 16 }]} pointerEvents="box-none">
           {adding && (
             <Pressable
               onPress={() => {
@@ -241,7 +244,7 @@ const styles = StyleSheet.create({
   cardBody: { fontFamily: font.ui, fontSize: 15, lineHeight: 21 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 'auto' },
   cardDate: { fontFamily: font.ui, fontSize: 13 },
-  fab: { position: 'absolute', right: 24, bottom: 24, alignItems: 'flex-end', gap: 10 },
+  fab: { position: 'absolute', right: 24, alignItems: 'flex-end', gap: 10 },
   fabOption: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, height: 44, borderRadius: 22 },
   fabText: { fontFamily: font.uiMedium, fontSize: 15 },
 });

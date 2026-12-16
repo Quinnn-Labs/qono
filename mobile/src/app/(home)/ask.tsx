@@ -1,13 +1,14 @@
 import { View } from 'react-native';
 
 import { Chat } from '../../notes/Chat';
-import { Screen } from '../../ui/Screen';
+import { Screen, TopBar } from '../../ui/Screen';
 import { Display, Muted } from '../../ui/Text';
 
 /** Ask anything about what you've studied. */
 export default function AskScreen() {
   return (
     <Screen scroll={false}>
+      <TopBar />
       <View style={{ gap: 4, marginTop: 12 }}>
         <Display>Ask</Display>
         <Muted>Answers from what you've studied, with where each one came from.</Muted>

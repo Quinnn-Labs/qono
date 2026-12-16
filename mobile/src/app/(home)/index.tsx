@@ -13,9 +13,16 @@ import { useLoad } from '../../lib/useLoad';
 import { importDocument, startNote } from '../../notes/actions';
 import { IconButton, PillButton } from '../../ui/Buttons';
 import { Card, GoalBar, NewNotebook, Notebook, QuickAction, Section, WeekStrip } from '../../ui/Desk';
+import { NAV_CLEARANCE, NavItem, RadialNav } from '../../ui/RadialNav';
 import { Screen } from '../../ui/Screen';
 import { Muted } from '../../ui/Text';
 import { font, useTheme } from '../../ui/theme';
+
+const places: NavItem[] = [
+  { href: '/notes', label: 'Notes', icon: 'edit-3' },
+  { href: '/ask', label: 'Ask', icon: 'message-circle' },
+  { href: '/study', label: 'Study', icon: 'layers' },
+];
 
 async function load() {
   const [subjects, notes, decks, due, prog, goal] = await Promise.all([
@@ -55,75 +62,79 @@ export default function DeskScreen() {
   const subjectOf = (n: Note) => data?.subjects.find((s) => s.id === n.subjectId);
 
   return (
-    <Screen wide refreshing={refreshing} onRefresh={refresh}>
-      <View style={styles.head}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Muted>{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</Muted>
-          <Text style={[styles.hello, { color: t.text }]} accessibilityRole="header">
-            {greeting()}
-            {firstName ? `, ${firstName}` : ''}
-          </Text>
-        </View>
-        <IconButton icon="settings" label="Settings" onPress={() => router.push('/settings')} />
-      </View>
-
-      <Pressable
-        onPress={() => router.push('/search')}
-        accessibilityRole="search"
-        accessibilityLabel="Search notes, decks and cards"
-        style={({ pressed }) => [styles.search, { backgroundColor: t.surface, borderColor: t.line, opacity: pressed ? 0.8 : 1 }]}
-      >
-        <Feather name="search" size={18} color={t.muted} />
-        <Text style={[styles.searchText, { color: t.faint }]}>Search notes, decks and cards</Text>
-      </Pressable>
-
-      {error && <Muted style={{ color: t.danger }}>{error}</Muted>}
-      {!data && !error && <ActivityIndicator color={t.text} style={{ marginTop: 40 }} />}
-
-      {data && (
-        <>
-          <TodayCard streak={data.prog.streak} done={data.prog.reviewedToday} goal={data.goal} due={data.dueTotal} week={data.prog.week} />
-
-          <View style={styles.quickRow}>
-            <QuickAction icon="type" label={starting === 'typed' ? '…' : 'Type'} color={t.navy} onPress={() => start('typed')} />
-            <QuickAction icon="pen-tool" label={starting === 'handwritten' ? '…' : 'Write'} color={t.coral} onPress={() => start('handwritten')} />
-            <QuickAction icon="mic" label="Record" color={t.leaf} onPress={() => start('lecture')} />
-            <QuickAction icon="file-text" label="Import" color={t.sun} onPress={() => importDocument()} />
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <Screen wide refreshing={refreshing} onRefresh={refresh}>
+        <View style={styles.head}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Muted>{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</Muted>
+            <Text style={[styles.hello, { color: t.text }]} accessibilityRole="header">
+              {greeting()}
+              {firstName ? `, ${firstName}` : ''}
+            </Text>
           </View>
+          <IconButton icon="settings" label="Settings" onPress={() => router.push('/settings')} />
+        </View>
 
-          <Section title="Subjects" action={data.subjects.length ? 'Notes' : undefined} onAction={() => router.push('/notes')} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf} style={styles.shelfOuter}>
-            {data.subjects.map((s) => (
-              <Notebook
-                key={s.id}
-                name={s.name}
-                color={s.color}
-                count={countLabel(data.perSubject.get(s.id) ?? 0)}
-                onPress={() => router.push({ pathname: '/subject/[id]', params: { id: s.id } })}
-              />
-            ))}
-            <NewNotebook onPress={() => router.push('/subject/edit')} />
-          </ScrollView>
-          {data.subjects.length === 0 && (
-            <Muted>Make a subject for each course, and file notes and decks under it.</Muted>
-          )}
+        <Pressable
+          onPress={() => router.push('/search')}
+          accessibilityRole="search"
+          accessibilityLabel="Search notes, decks and cards"
+          style={({ pressed }) => [styles.search, { backgroundColor: t.surface, borderColor: t.line, opacity: pressed ? 0.8 : 1 }]}
+        >
+          <Feather name="search" size={18} color={t.muted} />
+          <Text style={[styles.searchText, { color: t.faint }]}>Search notes, decks and cards</Text>
+        </Pressable>
 
-          <Section title="Recent notes" action={data.notes.length > 4 ? 'All notes' : undefined} onAction={() => router.push('/notes')} />
-          {data.notes.length === 0 ? (
-            <Card>
-              <Text style={[styles.emptyTitle, { color: t.text }]}>Your desk is clear.</Text>
-              <Muted>Type a note, write one with your pencil, record a lecture, or import a PDF or slides.</Muted>
-            </Card>
-          ) : (
-            <View style={{ gap: 12 }}>
-              {data.notes.slice(0, 4).map((n) => (
-                <NoteRow key={n.id} note={n} subject={subjectOf(n)} />
-              ))}
+        {error && <Muted style={{ color: t.danger }}>{error}</Muted>}
+        {!data && !error && <ActivityIndicator color={t.text} style={{ marginTop: 40 }} />}
+
+        {data && (
+          <>
+            <TodayCard streak={data.prog.streak} done={data.prog.reviewedToday} goal={data.goal} due={data.dueTotal} week={data.prog.week} />
+
+            <View style={styles.quickRow}>
+              <QuickAction icon="type" label={starting === 'typed' ? '…' : 'Type'} color={t.navy} onPress={() => start('typed')} />
+              <QuickAction icon="pen-tool" label={starting === 'handwritten' ? '…' : 'Write'} color={t.coral} onPress={() => start('handwritten')} />
+              <QuickAction icon="mic" label="Record" color={t.leaf} onPress={() => start('lecture')} />
+              <QuickAction icon="file-text" label="Import" color={t.sun} onPress={() => importDocument()} />
             </View>
-          )}
-        </>
-      )}
-    </Screen>
+
+            <Section title="Subjects" action={data.subjects.length ? 'Notes' : undefined} onAction={() => router.push('/notes')} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf} style={styles.shelfOuter}>
+              {data.subjects.map((s) => (
+                <Notebook
+                  key={s.id}
+                  name={s.name}
+                  color={s.color}
+                  count={countLabel(data.perSubject.get(s.id) ?? 0)}
+                  onPress={() => router.push({ pathname: '/subject/[id]', params: { id: s.id } })}
+                />
+              ))}
+              <NewNotebook onPress={() => router.push('/subject/edit')} />
+            </ScrollView>
+            {data.subjects.length === 0 && (
+              <Muted>Make a subject for each course, and file notes and decks under it.</Muted>
+            )}
+
+            <Section title="Recent notes" action={data.notes.length > 4 ? 'All notes' : undefined} onAction={() => router.push('/notes')} />
+            {data.notes.length === 0 ? (
+              <Card>
+                <Text style={[styles.emptyTitle, { color: t.text }]}>Your desk is clear.</Text>
+                <Muted>Type a note, write one with your pencil, record a lecture, or import a PDF or slides.</Muted>
+              </Card>
+            ) : (
+              <View style={{ gap: 12 }}>
+                {data.notes.slice(0, 4).map((n) => (
+                  <NoteRow key={n.id} note={n} subject={subjectOf(n)} />
+                ))}
+              </View>
+            )}
+          </>
+        )}
+        <View style={{ height: NAV_CLEARANCE }} />
+      </Screen>
+      <RadialNav items={places} />
+    </View>
   );
 }
 

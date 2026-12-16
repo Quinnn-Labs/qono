@@ -58,7 +58,7 @@ function Routes() {
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
         <Stack.Protected guard={!!user}>
-          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="(home)" />
           <Stack.Screen name="note/[id]/index" />
           <Stack.Screen name="note/[id]/study" options={{ presentation: 'modal' }} />
           <Stack.Screen name="note/[id]/delete" options={{ presentation: 'modal' }} />
