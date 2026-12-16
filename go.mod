@@ -7,6 +7,7 @@ require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.20.0
 	github.com/ledongthuc/pdf v0.0.0-20261209143936-5d80f2d4399e
 	github.com/quinnn-labs/interlude-go v0.6.0
+	golang.org/x/term v0.49.0
 )
 
 require (
@@ -27,5 +28,6 @@ require (
 	go.opentelemetry.io/otel/trace v1.33.0 // indirect
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
 	golang.org/x/sync v0.19.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.34.0 // indirect
 )

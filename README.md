@@ -88,12 +88,10 @@ In the Interlude dashboard, create a project, then:
 Create the tables and access rules. Setting access rules needs the project owner's account, which is why both are asked for:
 
 ```sh
-INTERLUDE_PROJECT_ID=... \
-INTERLUDE_API_KEY=il_sk_... \
-INTERLUDE_OWNER_EMAIL=you@example.com \
-INTERLUDE_OWNER_PASSWORD=... \
 go run ./cmd/setup        # safe to run again: adds what is missing
 ```
+
+It takes the project ID and API key from `.secrets.local.cue` (see step 2), or from `INTERLUDE_PROJECT_ID` and `INTERLUDE_API_KEY`, then asks for the owner's email and password. The password isn't shown or kept in your shell history.
 
 Run it again after updating Qono: new versions add tables and columns (this one adds `subjects`, `preferences`, and `subject_id` on notes and decks) and allow new upload types.
 

@@ -3,25 +3,31 @@
 // page photos, lecture recordings, PDFs and slides. It is safe to run again; it adds what
 // is missing.
 //
-//	INTERLUDE_PROJECT_ID=... \
-//	INTERLUDE_API_KEY=il_sk_... \
-//	INTERLUDE_OWNER_EMAIL=you@example.com \
-//	INTERLUDE_OWNER_PASSWORD=... \
 //	go run ./cmd/setup
 //
 // Creating tables needs the project's API key. Access rules and storage
 // rules need the project owner's account, which is why both are asked for.
+//
+// The project ID and API key come from INTERLUDE_PROJECT_ID and
+// INTERLUDE_API_KEY, or else from the backend's .secrets.local.cue
+// (InterludeProjectID, InterludeAPIKey). The owner's email and password come
+// from INTERLUDE_OWNER_EMAIL and INTERLUDE_OWNER_PASSWORD, or are asked for;
+// the password prompt does not echo, so it stays out of shell history.
 package main
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	interlude "github.com/quinnn-labs/interlude-go"
+	"golang.org/x/term"
 
 	"encore.app/study/store"
 )
@@ -34,7 +40,7 @@ func main() {
 }
 
 func run() error {
-	env, err := readEnv("INTERLUDE_PROJECT_ID", "INTERLUDE_API_KEY", "INTERLUDE_OWNER_EMAIL", "INTERLUDE_OWNER_PASSWORD")
+	env, err := settings()
 	if err != nil {
 		return err
 	}
@@ -76,18 +82,72 @@ func run() error {
 	return nil
 }
 
-func readEnv(names ...string) (map[string]string, error) {
-	values := make(map[string]string, len(names))
-	var missing []string
-	for _, name := range names {
-		v := strings.TrimSpace(os.Getenv(name))
+// settings gathers what setup needs: from the environment, then the
+// backend's local secrets file, then by asking.
+func settings() (map[string]string, error) {
+	secrets := localSecrets(".secrets.local.cue")
+	values := map[string]string{}
+	for env, secret := range map[string]string{
+		"INTERLUDE_PROJECT_ID": "InterludeProjectID",
+		"INTERLUDE_API_KEY":    "InterludeAPIKey",
+	} {
+		v := strings.TrimSpace(os.Getenv(env))
 		if v == "" {
-			missing = append(missing, name)
+			v = secrets[secret]
 		}
-		values[name] = v
+		if v == "" {
+			return nil, fmt.Errorf("set %s, or %s in .secrets.local.cue", env, secret)
+		}
+		values[env] = v
 	}
-	if len(missing) > 0 {
-		return nil, fmt.Errorf("set %s", strings.Join(missing, ", "))
+
+	in := bufio.NewReader(os.Stdin)
+	email := strings.TrimSpace(os.Getenv("INTERLUDE_OWNER_EMAIL"))
+	if email == "" {
+		fmt.Print("Project owner's email: ")
+		line, err := in.ReadString('\n')
+		if err != nil && line == "" {
+			return nil, errors.New("set INTERLUDE_OWNER_EMAIL")
+		}
+		email = strings.TrimSpace(line)
 	}
+	password := os.Getenv("INTERLUDE_OWNER_PASSWORD")
+	if password == "" {
+		if !term.IsTerminal(int(os.Stdin.Fd())) {
+			return nil, errors.New("set INTERLUDE_OWNER_PASSWORD")
+		}
+		fmt.Print("Password: ")
+		b, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Println()
+		if err != nil {
+			return nil, fmt.Errorf("reading the password: %w", err)
+		}
+		password = string(b)
+	}
+	if email == "" || password == "" {
+		return nil, errors.New("the owner's email and password are both needed")
+	}
+	values["INTERLUDE_OWNER_EMAIL"] = email
+	values["INTERLUDE_OWNER_PASSWORD"] = password
 	return values, nil
+}
+
+// localSecrets reads the simple `Name: "value"` lines of the backend's
+// .secrets.local.cue. Missing file, or anything else, gives no values.
+func localSecrets(path string) map[string]string {
+	out := map[string]string{}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return out
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		name, value, ok := strings.Cut(strings.TrimSpace(line), ":")
+		if !ok || strings.HasPrefix(name, "//") {
+			continue
+		}
+		if v, err := strconv.Unquote(strings.TrimSpace(value)); err == nil {
+			out[strings.TrimSpace(name)] = v
+		}
+	}
+	return out
 }
