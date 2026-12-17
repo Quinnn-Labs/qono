@@ -61,7 +61,7 @@ export default function NotesScreen() {
 
   // Two index cards side by side on a phone, more on wider screens.
   const columns = width >= 1000 ? 4 : width >= 700 ? 3 : 2;
-  const inner = Math.min(width, 1100) - 48;
+  const inner = width - 48;
   const cardWidth = (inner - GAP * (columns - 1)) / columns;
 
   const start = async (kind: NoteKind) => {
@@ -81,7 +81,7 @@ export default function NotesScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <Screen wide refreshing={refreshing} onRefresh={refresh}>
+      <Screen refreshing={refreshing} onRefresh={refresh}>
         <TopBar />
         <View style={styles.head}>
           <Display>Notes</Display>

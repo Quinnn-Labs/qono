@@ -211,10 +211,15 @@ type AskResponse struct {
 	By      string         `json:"by"`
 }
 
-// AnswerSource is a note an answer drew on.
+// AnswerSource is a note, or a document in a subject's knowledge base, that
+// an answer drew on.
 type AnswerSource struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
+	// Kind is note or source.
+	Kind string `json:"kind"`
+	// SubjectID is the note's or document's subject, if any.
+	SubjectID string `json:"subject_id"`
 }
 
 // CheckKeyParams is a key a learner wants to use.
@@ -243,8 +248,8 @@ type KeyModels struct {
 type ImportDocumentParams struct {
 	// FileID is the upload's storage ID.
 	FileID string `json:"file_id"`
-	// SubjectID optionally files the new note under a subject.
-	SubjectID string `json:"subject_id,omitempty"`
+	// SubjectID is the subject the textbook joins.
+	SubjectID string `json:"subject_id"`
 }
 
 // Validate runs before ImportDocument.
@@ -252,13 +257,21 @@ func (p *ImportDocumentParams) Validate() error {
 	if strings.TrimSpace(p.FileID) == "" {
 		return invalid("choose a file to import")
 	}
+	if strings.TrimSpace(p.SubjectID) == "" {
+		return invalid("choose a subject for the document")
+	}
 	return nil
 }
 
-// ImportedNote is the note a document became.
-type ImportedNote struct {
+// ImportedSource is the textbook a document became.
+type ImportedSource struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	// Sections is how many pages or slides had words in them.
 	Sections int `json:"sections"`
+}
+
+// CoverLink is a short-lived link to a textbook's cover.
+type CoverLink struct {
+	URL string `json:"url"`
 }

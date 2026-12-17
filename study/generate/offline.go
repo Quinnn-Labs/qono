@@ -99,7 +99,7 @@ func (Offline) ReadHandwriting(context.Context, []Image) (string, error) {
 // StudyGuide implements Generator. Without a model it can only reorganise:
 // the note's definitions become a key-terms section and the rest is kept as
 // points.
-func (o Offline) StudyGuide(ctx context.Context, title, text string) (string, error) {
+func (o Offline) StudyGuide(ctx context.Context, title, text string, _ []Source) (string, error) {
 	d, err := o.Deck(ctx, Notes{Text: text})
 	if err != nil {
 		return "", err

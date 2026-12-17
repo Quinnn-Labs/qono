@@ -101,8 +101,11 @@ func (a *AI) Explain(ctx context.Context, e Explanation) (string, error) {
 }
 
 // StudyGuide implements Generator.
-func (a *AI) StudyGuide(ctx context.Context, title, text string) (string, error) {
+func (a *AI) StudyGuide(ctx context.Context, title, text string, refs []Source) (string, error) {
 	in := fmt.Sprintf("<note title=%q>\n%s\n</note>", title, text)
+	for _, r := range refs {
+		in += fmt.Sprintf("\n\n<reference title=%q>\n%s\n</reference>", r.Title, r.Text)
+	}
 	out, err := a.m.Complete(ctx, Request{System: guideSystem, Text: in, MaxTokens: 16000, Effort: EffortMedium})
 	if err != nil {
 		return "", err

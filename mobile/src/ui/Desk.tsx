@@ -76,6 +76,7 @@ export function Notebook({
 }) {
   const t = useTheme();
   const height = Math.round(width * 1.32);
+  const fontSize = labelSize(name, width);
   return (
     <Pressable
       onPress={onPress}
@@ -90,13 +91,25 @@ export function Notebook({
       <View style={[styles.spine, { backgroundColor: 'rgba(0,0,0,0.18)' }]} />
       <View style={[styles.band, { backgroundColor: 'rgba(0,0,0,0.22)' }]} />
       <View style={[styles.label, { backgroundColor: '#FBF6EC' }]}>
-        <Text style={styles.labelText} numberOfLines={2}>
+        <Text style={[styles.labelText, { fontSize, lineHeight: Math.round(fontSize * 1.25) }]} numberOfLines={3}>
           {name}
         </Text>
         {count && <Text style={styles.labelCount}>{count}</Text>}
       </View>
     </Pressable>
   );
+}
+
+/**
+ * The label's type size: 15 points, smaller only when the longest word would
+ * not fit on one line, so a name never breaks inside a word. The label's
+ * inside is the cover less its margins and padding; Nunito ExtraBold runs
+ * about 0.62 of its size per letter.
+ */
+function labelSize(name: string, width: number): number {
+  const inside = width - 18 - 24 - 16;
+  const longest = Math.max(1, ...name.split(/\s+/).map((w) => w.length));
+  return Math.max(10, Math.min(15, Math.floor(inside / (longest * 0.62))));
 }
 
 /** An empty notebook slot: makes a new subject. */
@@ -283,7 +296,7 @@ const styles = StyleSheet.create({
   book: { borderTopRightRadius: 12, borderBottomRightRadius: 12, borderTopLeftRadius: 4, borderBottomLeftRadius: 4, overflow: 'hidden' },
   spine: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 12 },
   band: { position: 'absolute', right: 18, top: 0, bottom: 0, width: 5 },
-  label: { position: 'absolute', left: 22, right: 30, top: '28%', borderRadius: 6, paddingVertical: 10, paddingHorizontal: 10, gap: 4 },
+  label: { position: 'absolute', left: 18, right: 24, top: '26%', borderRadius: 6, paddingVertical: 9, paddingHorizontal: 8, gap: 4 },
   labelText: { fontFamily: font.display, fontSize: 15, lineHeight: 19, color: '#2B2520' },
   labelCount: { fontFamily: font.ui, fontSize: 11, color: '#7A6D60' },
   newBook: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12 },

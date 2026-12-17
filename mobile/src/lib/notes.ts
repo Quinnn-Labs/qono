@@ -200,11 +200,15 @@ export async function deletePage(id: string): Promise<void> {
 
 // ---- Chat ----
 
+/** A note, or a document in a subject's knowledge base, that an answer cites.
+ * Answers from before documents have no kind: they are notes. */
+export type MessageSource = { id: string; title: string; kind?: string; subject_id?: string };
+
 export type Message = {
   id: string;
   role: 'learner' | 'qono';
   text: string;
-  sources: { id: string; title: string }[];
+  sources: MessageSource[];
   createdAt: string;
 };
 

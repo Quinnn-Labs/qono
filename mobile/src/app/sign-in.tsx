@@ -59,6 +59,8 @@ export default function SignIn() {
 
   return (
     <Screen
+      center
+      narrow
       footer={
         <Muted style={styles.fine}>
           Qono is open source. What you study stays yours: only you can see it.

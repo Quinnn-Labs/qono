@@ -44,9 +44,16 @@ const papers: Paper[] = ['lined', 'grid', 'dots', 'blank'];
 type Pen = { tool: Tool | 'eraser'; color: string; width: number };
 type Edit = { pageId: string; before: Stroke[] };
 
-export function InkEditor({ note }: { note: Note }) {
+/**
+ * Edits a handwritten note. Embedded, it fills a floating window beside a
+ * textbook: pages fit the window rather than the screen, and there is no top
+ * bar, screen edges or study tools.
+ */
+export function InkEditor({ note, embedded = false }: { note: Note; embedded?: boolean }) {
   const t = useTheme();
   const { width: screenWidth } = useWindowDimensions();
+  // Embedded, the window's width; measured on layout.
+  const [boxWidth, setBoxWidth] = useState(0);
   const [pages, setPages] = useState<Page[] | null>(null);
   const [title, setTitle] = useState(note.title);
   const [pen, setPen] = useState<Pen>({ tool: 'pen', color: inkColors[0], width: inkWidths[0] });
@@ -158,14 +165,20 @@ export function InkEditor({ note }: { note: Note }) {
     device.set(PENCIL_ONLY, on ? '1' : '0').catch(() => {});
   };
 
-  const pageWidth = Math.min(screenWidth - 32, 900);
+  // The page spans the screen (or the window) inside the same 24-point
+  // edges as the header.
+  const pageWidth = Math.max(120, (embedded ? boxWidth || screenWidth : screenWidth) - 48);
   const scale = pageWidth / PAGE_WIDTH;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: t.surface }} edges={['top', 'left', 'right']}>
+    <SafeAreaView
+      style={{ flex: 1, backgroundColor: t.surface }}
+      edges={embedded ? [] : ['top', 'left', 'right']}
+      onLayout={embedded ? (e) => setBoxWidth(e.nativeEvent.layout.width) : undefined}
+    >
       <View style={[styles.head, { backgroundColor: t.bg }]}>
         <View style={styles.column}>
-          <NoteBar note={note} status={status} />
+          {!embedded && <NoteBar note={note} status={status} />}
           <TextInput
             value={title}
             onChangeText={setTitle}
@@ -223,14 +236,16 @@ export function InkEditor({ note }: { note: Note }) {
             on={pencilOnly}
             onPress={() => togglePencilOnly(!pencilOnly)}
           />
-          <ToolKey
-            icon="zap"
-            label="Study tools"
-            onPress={async () => {
-              await flush();
-              router.push({ pathname: '/note/[id]/study', params: { id: note.id } });
-            }}
-          />
+          {!embedded && (
+            <ToolKey
+              icon="zap"
+              label="Study tools"
+              onPress={async () => {
+                await flush();
+                router.push({ pathname: '/note/[id]/study', params: { id: note.id } });
+              }}
+            />
+          )}
         </ToolRow>
         <View style={styles.swatches}>
           {inkColors.map((c) => (
@@ -430,7 +445,7 @@ async function readInBackground(noteId: string) {
 
 const styles = StyleSheet.create({
   head: { paddingBottom: 12 },
-  column: { width: '100%', maxWidth: 900, alignSelf: 'center', paddingHorizontal: 24 },
+  column: { width: '100%', paddingHorizontal: 24 },
   title: { fontFamily: font.display, fontSize: 32, lineHeight: 38, padding: 0 },
   date: { fontFamily: font.ui, fontSize: 14, marginTop: 4 },
   error: { textAlign: 'center', margin: 20, fontFamily: font.uiMedium },

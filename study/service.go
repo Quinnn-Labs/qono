@@ -18,8 +18,10 @@ import (
 	"context"
 	"strings"
 
+	"encore.dev/rlog"
 	interlude "github.com/quinnn-labs/interlude-go"
 
+	"encore.app/study/document"
 	"encore.app/study/generate"
 	"encore.app/study/store"
 )
@@ -34,6 +36,11 @@ var secrets struct {
 	InterludePublishableKey string
 	// InterludeAPIKey is a DEVELOPER key (il_sk_...).
 	InterludeAPIKey string
+	// InterludeWebhookSecret checks that page changes posted to
+	// /hooks/interlude came from Interlude. cmd/setup prints it when it
+	// creates the webhook. Empty turns the webhook, and reading handwriting
+	// without the app, off.
+	InterludeWebhookSecret string
 
 	// AIBaseURL is an OpenAI-compatible server: a provider such as
 	// https://api.groq.com/openai/v1, or a local one such as Ollama's
@@ -80,6 +87,13 @@ func initService() (*Service, error) {
 	}
 	client := interlude.NewClient(opts...)
 	gen, transcriber := chooseAI()
+	// Covers need PDFium, which takes seconds to start: start it now, not
+	// during the first import.
+	go func() {
+		if err := document.WarmUp(); err != nil {
+			rlog.Error("starting PDFium for document covers", "err", err)
+		}
+	}()
 	return &Service{interlude: client, store: store.New(client), gen: gen, transcriber: transcriber}, nil
 }
 

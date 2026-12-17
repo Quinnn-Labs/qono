@@ -52,7 +52,18 @@ func stem(w string) string {
 // do, in which case the first k are returned so the model still sees
 // something to say "not in your notes" about.
 func Rank(question string, sources []Source, k int) []Source {
-	scores := bm25(words(question), sources)
+	out := Matching(question, sources, k)
+	if len(out) == 0 {
+		return sources[:min(k, len(sources))]
+	}
+	return out
+}
+
+// Matching returns up to k sources that share a word with the query, best
+// first, and none when none do: for reference material, which is only worth
+// sending when it is on topic.
+func Matching(query string, sources []Source, k int) []Source {
+	scores := bm25(words(query), sources)
 	idx := make([]int, len(sources))
 	for i := range idx {
 		idx[i] = i
@@ -64,9 +75,6 @@ func Rank(question string, sources []Source, k int) []Source {
 			break
 		}
 		out = append(out, sources[i])
-	}
-	if len(out) == 0 {
-		return sources[:min(k, len(sources))]
 	}
 	return out
 }

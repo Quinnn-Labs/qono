@@ -5,6 +5,7 @@
 
 import type { Row } from 'interlude-sdk';
 
+import { api } from '../api';
 import { subjectColors } from '../ui/theme';
 import { interlude } from './interlude';
 
@@ -41,11 +42,13 @@ export async function updateSubject(id: string, fields: { name?: string; color?:
 }
 
 /**
- * Deletes a subject. Its notes and decks stay, unfiled. They are unfiled
- * first, so a failure partway leaves the subject in place rather than notes
- * pointing at a subject that is gone.
+ * Deletes a subject. Its notes and decks stay, unfiled; its documents (its
+ * knowledge base) are deleted. All that happens first, so a failure partway
+ * leaves the subject in place rather than rows pointing at a subject that is
+ * gone.
  */
 export async function deleteSubject(id: string): Promise<void> {
+  await api.study.ClearSubjectSources(id);
   for (const table of ['notes', 'decks'] as const) {
     const rows = await interlude.table(table).list({ filters: [{ column: 'subject_id', op: 'eq', value: id }], limit: 1000 });
     for (const r of rows) await interlude.table(table).update(str(r.id), { subject_id: null });

@@ -68,42 +68,6 @@ func (l *Learner) Notes(ctx context.Context) ([]*Note, error) {
 	return notes, nil
 }
 
-// NewNote is a typed note the server writes for the learner: one imported
-// from a document. Blocks is the app's block list (see the app's notes
-// code); Text is the same words as plain text.
-type NewNote struct {
-	Title     string
-	Blocks    []Block
-	Text      string
-	TextBy    string
-	SubjectID string
-}
-
-// Block is one block of a typed note, as the app stores them.
-type Block struct {
-	ID   string `json:"id"`
-	Type string `json:"type"` // p, h, bullet, quote...
-	Text string `json:"text"`
-}
-
-// CreateNote writes a typed note. Every text column is sent, because
-// Interlude stores no empty-string column default.
-func (l *Learner) CreateNote(ctx context.Context, n NewNote) (*Note, error) {
-	row, err := l.as.Table(NotesTable).Insert(ctx, interlude.Row{
-		"owner_id":   l.ID,
-		"kind":       KindTyped,
-		"title":      n.Title,
-		"blocks":     n.Blocks,
-		"text":       n.Text,
-		"text_by":    n.TextBy,
-		"subject_id": nullIfEmpty(n.SubjectID),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return noteFrom(row), nil
-}
-
 // SetText stores a note's transcribed words and what transcribed them.
 func (l *Learner) SetText(ctx context.Context, id, text, by string) (*Note, error) {
 	row, err := l.as.Table(NotesTable).Update(ctx, id, interlude.Row{"text": text, "text_by": by})
@@ -119,10 +83,13 @@ func (l *Learner) SetGuide(ctx context.Context, id, guide, by string) error {
 	return notFound(err)
 }
 
-// MessageSource is a note an answer drew on.
+// MessageSource is a note, or a document, an answer drew on.
 type MessageSource struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
+	// Kind is note or source; empty in answers from before documents.
+	Kind      string `json:"kind,omitempty"`
+	SubjectID string `json:"subject_id,omitempty"`
 }
 
 // AddExchange logs a question and its answer, about one note or (noteID
@@ -159,7 +126,7 @@ func (l *Learner) PurgeNote(ctx context.Context, id string) error {
 // recording. It uses only the API key, filtered to the note's owner, so it
 // also serves EmptyBins, which runs with no learner signed in.
 func (l *Learner) purgeContents(ctx context.Context, note *Note) error {
-	for _, table := range []string{PagesTable, MessagesTable} {
+	for _, table := range []string{PagesTable, MessagesTable, InkReadsTable} {
 		if err := l.deleteMine(ctx, table, "note_id", note.ID); err != nil {
 			return err
 		}

@@ -31,6 +31,10 @@ const (
 	MessagesTable    = "messages"
 	SubjectsTable    = "subjects"
 	PrefsTable       = "preferences"
+	DevicesTable     = "devices"
+	InkReadsTable    = "ink_reads"
+	SourcesTable     = "sources"
+	PassagesTable    = "source_passages"
 )
 
 // Note kinds.
@@ -93,6 +97,28 @@ var Schema = []TableSpec{
 			{Name: "owner_id", Type: "uuid", NotNull: true, Unique: true},
 			// daily_goal is how many cards the learner means to review a day.
 			{Name: "daily_goal", Type: "integer", NotNull: true, Default: 20},
+			// avatar_seed is the DiceBear seed of the face the learner picked;
+			// null means the default face, seeded from their id.
+			{Name: "avatar_seed", Type: "text"},
+		},
+		Access: ownerOnly,
+	},
+	{
+		// devices are where the learner is signed in, one row per install of
+		// the app, so Settings can list them. Each install checks in when it
+		// opens and removes its row when it signs out.
+		Name: DevicesTable,
+		Columns: []interlude.Column{
+			{Name: "owner_id", Type: "uuid", NotNull: true},
+			// install_id is a random id the install keeps for itself.
+			{Name: "install_id", Type: "text", NotNull: true},
+			// name is the model, such as "iPhone 12 Pro" or "iPad Air".
+			{Name: "name", Type: "text", NotNull: true, Default: ""},
+			// kind is phone, tablet, desktop or web.
+			{Name: "kind", Type: "text", NotNull: true, Default: ""},
+			// os is the system and its version, such as "iOS 18.2".
+			{Name: "os", Type: "text", NotNull: true, Default: ""},
+			{Name: "last_seen_at", Type: "timestamptz"},
 		},
 		Access: ownerOnly,
 	},
@@ -103,6 +129,11 @@ var Schema = []TableSpec{
 			{Name: "title", Type: "text", NotNull: true, Default: ""},
 			// kind is typed, handwritten or lecture.
 			{Name: "kind", Type: "text", NotNull: true},
+			// file_id is the document itself, as the learner uploaded it.
+			{Name: "file_id", Type: "text"},
+			// cover_file_id is the cover it came with, as a JPEG the server
+			// stored; null when it has none, and the app draws one.
+			{Name: "cover_file_id", Type: "text"},
 			// blocks is a typed note's content: a JSON array of blocks
 			// (paragraphs, headings, checklists...). See the app's notes code.
 			{Name: "blocks", Type: "jsonb"},
@@ -252,12 +283,95 @@ var Schema = []TableSpec{
 		Name: GenerationsTable,
 		Columns: []interlude.Column{
 			{Name: "owner_id", Type: "uuid", NotNull: true},
-			{Name: "kind", Type: "text", NotNull: true}, // see Generate* in store.go
+			{Name: "kind", Type: "text", NotNull: true},
+			// file_id is the document itself, as the learner uploaded it.
+			{Name: "file_id", Type: "text"},
+			// cover_file_id is the cover it came with, as a JPEG the server
+			// stored; null when it has none, and the app draws one.
+			{Name: "cover_file_id", Type: "text"}, // see Generate* in store.go
 		},
 		Access: interlude.AccessRules{
 			OwnerColumn: "owner_id",
 			Select:      interlude.AccessOwner,
 			Insert:      interlude.AccessOwner,
+			Update:      interlude.AccessNone,
+			Delete:      interlude.AccessNone,
+		},
+	},
+	{
+		// sources are a subject's textbooks: documents the learner imported
+		// (PDFs, slides), kept to read in the app, and read by the AI when it
+		// answers questions and writes study guides. Their words live in
+		// source_passages. The learner deletes one through the backend, which
+		// deletes its passages, file and cover too.
+		Name: SourcesTable,
+		Columns: []interlude.Column{
+			{Name: "owner_id", Type: "uuid", NotNull: true},
+			{Name: "subject_id", Type: "uuid", NotNull: true},
+			{Name: "title", Type: "text", NotNull: true},
+			{Name: "file_name", Type: "text", NotNull: true, Default: ""},
+			// kind is pdf or slides.
+			{Name: "kind", Type: "text", NotNull: true},
+			// file_id is the document itself, as the learner uploaded it.
+			{Name: "file_id", Type: "text"},
+			// cover_file_id is the cover it came with, as a JPEG the server
+			// stored; null when it has none, and the app draws one.
+			{Name: "cover_file_id", Type: "text"},
+			// sections is how many pages or slides had words in them.
+			{Name: "sections", Type: "integer", NotNull: true, Default: 0},
+			// ready is false while the passages are being written, so a
+			// half-imported source is never read.
+			{Name: "ready", Type: "boolean", NotNull: true, Default: false},
+		},
+		Access: interlude.AccessRules{
+			OwnerColumn: "owner_id",
+			Select:      interlude.AccessOwner,
+			Insert:      interlude.AccessOwner,
+			Update:      interlude.AccessOwner,
+			Delete:      interlude.AccessNone,
+		},
+	},
+	{
+		// source_passages are a source's words, a page or a few at a time:
+		// the pieces the AI picks from by keyword, so a question reads the
+		// right part of a long document rather than all of it.
+		Name: PassagesTable,
+		Columns: []interlude.Column{
+			{Name: "owner_id", Type: "uuid", NotNull: true},
+			{Name: "source_id", Type: "uuid", NotNull: true},
+			{Name: "subject_id", Type: "uuid", NotNull: true},
+			{Name: "position", Type: "integer", NotNull: true},
+			// place is the passage's place in the document, such as
+			// "Pages 3–4" or a slide's title.
+			{Name: "place", Type: "text", NotNull: true, Default: ""},
+			{Name: "text", Type: "text", NotNull: true},
+		},
+		Access: interlude.AccessRules{
+			OwnerColumn: "owner_id",
+			Select:      interlude.AccessOwner,
+			Insert:      interlude.AccessOwner,
+			Update:      interlude.AccessNone,
+			Delete:      interlude.AccessNone,
+		},
+	},
+	{
+		// ink_reads tracks, per handwritten note, when its ink last changed
+		// and when Qono last read it, so the server can read notes the
+		// learner has stopped writing in (see ink.go). Only the server, with
+		// the API key, touches it.
+		Name: InkReadsTable,
+		Columns: []interlude.Column{
+			{Name: "owner_id", Type: "uuid", NotNull: true},
+			{Name: "note_id", Type: "uuid", NotNull: true, Unique: true},
+			{Name: "changed_at", Type: "timestamptz"},
+			{Name: "read_at", Type: "timestamptz"},
+			// due is whether the ink changed after the last read.
+			{Name: "due", Type: "boolean", NotNull: true, Default: false},
+		},
+		Access: interlude.AccessRules{
+			OwnerColumn: "owner_id",
+			Select:      interlude.AccessNone,
+			Insert:      interlude.AccessNone,
 			Update:      interlude.AccessNone,
 			Delete:      interlude.AccessNone,
 		},

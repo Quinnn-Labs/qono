@@ -8,28 +8,20 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
 import { device } from './device';
-import { interlude } from './interlude';
+import { getPrefs, savePrefs } from './prefs';
 
 export const goalChoices = [10, 20, 30, 50, 100];
 export const DEFAULT_GOAL = 20;
 
 /** How many cards the learner means to review a day. */
 export async function getGoal(): Promise<number> {
-  const [row] = await interlude.table('preferences').list({ limit: 1 });
-  const goal = row?.daily_goal;
+  const goal = (await getPrefs())?.daily_goal;
   return typeof goal === 'number' && goal > 0 ? goal : DEFAULT_GOAL;
 }
 
-/** Saves the goal: updates the learner's row, or makes it the first time. */
-export async function setGoal(goal: number): Promise<void> {
-  const me = interlude.auth.user;
-  if (!me) throw new Error('Sign in first.');
-  const [row] = await interlude.table('preferences').list({ limit: 1 });
-  if (row) {
-    await interlude.table('preferences').update(String(row.id), { daily_goal: goal });
-  } else {
-    await interlude.table('preferences').insert({ owner_id: me.id, daily_goal: goal });
-  }
+/** Saves the goal to the learner's preferences. */
+export function setGoal(goal: number): Promise<void> {
+  return savePrefs({ daily_goal: goal });
 }
 
 // ---- Reminders ----

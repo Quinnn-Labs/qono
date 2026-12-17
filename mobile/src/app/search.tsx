@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
   field: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, borderRadius: 16, paddingHorizontal: 14 },
   input: { flex: 1, fontFamily: font.ui, fontSize: 16, height: 48 },
   cancel: { fontFamily: font.uiMedium, fontSize: 16 },
-  content: { paddingHorizontal: 20, paddingBottom: 60, gap: 10, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  content: { paddingHorizontal: 24, paddingBottom: 60, gap: 10, width: '100%' },
   hint: { textAlign: 'center', marginTop: 30, paddingHorizontal: 20 },
   hit: { flexDirection: 'row', gap: 12, padding: 14, borderRadius: 16 },
   hitTitle: { fontFamily: font.uiMedium, fontSize: 16, lineHeight: 21 },

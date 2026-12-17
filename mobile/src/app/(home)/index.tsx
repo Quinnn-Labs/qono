@@ -64,11 +64,12 @@ export default function DeskScreen() {
   const name = user?.displayName?.trim() ?? '';
   const firstName = name.split(' ')[0];
   const avatar = useAvatar(user);
+  const recent = 5;
   const subjectOf = (n: Note) => data?.subjects.find((s) => s.id === n.subjectId);
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <Screen wide refreshing={refreshing} onRefresh={refresh}>
+      <Screen refreshing={refreshing} onRefresh={refresh}>
         <View style={styles.head}>
           <View style={{ flex: 1, gap: 6 }}>
             <Text style={[styles.date, { color: t.muted }]}>
@@ -122,7 +123,13 @@ export default function DeskScreen() {
             </View>
 
             <Eyebrow title="Subjects" action={data.subjects.length ? 'All notes' : undefined} onAction={() => router.push('/notes')} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf} style={styles.shelfOuter}>
+            {/* A shelf that runs off the screen's edges. */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.shelf}
+              style={styles.shelfOuter}
+            >
               {data.subjects.map((s) => (
                 <Notebook
                   key={s.id}
@@ -136,7 +143,7 @@ export default function DeskScreen() {
             </ScrollView>
             {data.subjects.length === 0 && <Muted>Make a subject for each course, and file notes and decks under it.</Muted>}
 
-            <Eyebrow title="Recent" action={data.notes.length > 5 ? 'See all' : undefined} onAction={() => router.push('/notes')} />
+            <Eyebrow title="Recent" action={data.notes.length > recent ? 'See all' : undefined} onAction={() => router.push('/notes')} />
             {data.notes.length === 0 ? (
               <Card>
                 <Text style={[styles.emptyTitle, { color: t.text }]}>Your desk is clear.</Text>
@@ -144,7 +151,7 @@ export default function DeskScreen() {
               </Card>
             ) : (
               <List>
-                {data.notes.slice(0, 5).map((n) => (
+                {data.notes.slice(0, recent).map((n) => (
                   <NoteRow key={n.id} note={n} subject={subjectOf(n)} onChanged={refresh} />
                 ))}
               </List>

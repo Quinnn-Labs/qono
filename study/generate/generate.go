@@ -56,7 +56,8 @@ type Notes struct {
 	Subject string
 }
 
-// Source is one note a question may be answered from.
+// Source is one note, or one passage of an imported document, that a
+// question may be answered from.
 type Source struct {
 	ID    string
 	Title string
@@ -109,8 +110,10 @@ type Generator interface {
 	CanSee() bool
 	Deck(ctx context.Context, notes Notes) (*Deck, error)
 	Explain(ctx context.Context, e Explanation) (string, error)
-	// StudyGuide rewrites a note as a clear study guide, in Markdown.
-	StudyGuide(ctx context.Context, title, text string) (string, error)
+	// StudyGuide rewrites a note as a clear study guide, in Markdown. refs
+	// are passages from the subject's documents, to fill gaps and clarify;
+	// there may be none.
+	StudyGuide(ctx context.Context, title, text string, refs []Source) (string, error)
 	// Ask answers a question from the given notes only.
 	Ask(ctx context.Context, question string, sources []Source) (*Answer, error)
 	// ReadHandwriting turns pages of handwriting into text.

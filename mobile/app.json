@@ -9,11 +9,15 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.qono.mobile",
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "appleTeamId": "ZCVDURU2BZ",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
+        "backgroundColor": "#2B2520",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -31,11 +35,11 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FFFFFF",
+          "backgroundColor": "#F3EDE2",
           "image": "./assets/splash-icon.png",
-          "imageWidth": 140,
+          "imageWidth": 160,
           "dark": {
-            "backgroundColor": "#0E0E0E"
+            "backgroundColor": "#1B1815"
           }
         }
       ],
@@ -52,9 +56,22 @@
           "microphonePermission": "Qono records lectures so it can write them out for you."
         }
       ],
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      "react-native-blob-util",
+      "@config-plugins/react-native-pdf"
     ],
     "scheme": "qono",
-    "backgroundColor": "#FFFFFF"
+    "backgroundColor": "#F3EDE2",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "6a838e2f-278f-4823-bc37-0c96d0bfa3d4"
+      }
+    },
+    "owner": "synen"
   }
 }

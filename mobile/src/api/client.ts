@@ -174,11 +174,21 @@ export namespace study {
     }
 
     /**
-     * AnswerSource is a note an answer drew on.
+     * AnswerSource is a note, or a document in a subject's knowledge base, that
+     * an answer drew on.
      */
     export interface AnswerSource {
         id: string
         title: string
+        /**
+         * Kind is note or source.
+         */
+        kind: string
+
+        /**
+         * SubjectID is the note's or document's subject, if any.
+         */
+        "subject_id": string
     }
 
     /**
@@ -236,6 +246,13 @@ export namespace study {
     export interface CheckKeyParams {
         provider: string
         key: string
+    }
+
+    /**
+     * CoverLink is a short-lived link to a textbook's cover.
+     */
+    export interface CoverLink {
+        url: string
     }
 
     /**
@@ -314,15 +331,15 @@ export namespace study {
         "file_id": string
 
         /**
-         * SubjectID optionally files the new note under a subject.
+         * SubjectID is the subject the textbook joins.
          */
         "subject_id": string
     }
 
     /**
-     * ImportedNote is the note a document became.
+     * ImportedSource is the textbook a document became.
      */
-    export interface ImportedNote {
+    export interface ImportedSource {
         id: string
         title: string
         /**
@@ -392,14 +409,18 @@ export namespace study {
             this.baseClient = baseClient
             this.Ask = this.Ask.bind(this)
             this.CheckKey = this.CheckKey.bind(this)
+            this.ClearSubjectSources = this.ClearSubjectSources.bind(this)
             this.CreateDeck = this.CreateDeck.bind(this)
             this.DeleteDeck = this.DeleteDeck.bind(this)
             this.DeleteNote = this.DeleteNote.bind(this)
+            this.DeleteSource = this.DeleteSource.bind(this)
             this.ExplainCard = this.ExplainCard.bind(this)
             this.GetAllowance = this.GetAllowance.bind(this)
             this.ImportDocument = this.ImportDocument.bind(this)
+            this.InterludeHook = this.InterludeHook.bind(this)
             this.ReadHandwriting = this.ReadHandwriting.bind(this)
             this.ReviewCard = this.ReviewCard.bind(this)
+            this.SourceCover = this.SourceCover.bind(this)
             this.TranscribeLecture = this.TranscribeLecture.bind(this)
             this.WriteStudyGuide = this.WriteStudyGuide.bind(this)
         }
@@ -423,6 +444,14 @@ export namespace study {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/ai/keys/check`, JSON.stringify(params))
             return await resp.json() as KeyModels
+        }
+
+        /**
+         * ClearSubjectSources removes every document from a subject's knowledge
+         * base. The app calls it before deleting the subject.
+         */
+        public async ClearSubjectSources(id: string): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/subjects/${encodeURIComponent(id)}/sources`)
         }
 
         /**
@@ -456,6 +485,13 @@ export namespace study {
         }
 
         /**
+         * DeleteSource removes a document from its subject's knowledge base.
+         */
+        public async DeleteSource(id: string): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/sources/${encodeURIComponent(id)}`)
+        }
+
+        /**
          * ExplainCard explains a card in other words, with an example.
          */
         public async ExplainCard(id: string, params: ExplainParams): Promise<ExplainResponse> {
@@ -476,16 +512,25 @@ export namespace study {
         }
 
         /**
-         * ImportDocument turns a PDF or PowerPoint deck the learner uploaded into a
-         * typed note: each slide's title becomes a heading, its text paragraphs, and
-         * its speaker notes quotes. It reads the file's text only, so it needs no AI
-         * and counts against no limit. The upload is deleted once the note is made;
-         * the note is what Qono keeps.
+         * ImportDocument adds a PDF or PowerPoint deck the learner uploaded to a
+         * subject as a textbook. The file is kept, for the learner to read in the
+         * app; its cover (a PDF's first page, or the picture PowerPoint keeps of the
+         * first slide) is stored for the subject's shelf; and its text, in passages,
+         * is what the AI reads when the learner asks questions or makes study
+         * guides in that subject. It needs no AI and counts against no limit.
          */
-        public async ImportDocument(params: ImportDocumentParams): Promise<ImportedNote> {
+        public async ImportDocument(params: ImportDocumentParams): Promise<ImportedSource> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/imports`, JSON.stringify(params))
-            return await resp.json() as ImportedNote
+            return await resp.json() as ImportedSource
+        }
+
+        /**
+         * InterludeHook receives row changes from Interlude. It records each change
+         * to a note's pages; anything else is acknowledged and ignored.
+         */
+        public async InterludeHook(method: "POST", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
+            return this.baseClient.callAPI(method, `/hooks/interlude`, body, options)
         }
 
         /**
@@ -506,6 +551,16 @@ export namespace study {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/cards/${encodeURIComponent(id)}/review`, JSON.stringify(params))
             return await resp.json() as Card
+        }
+
+        /**
+         * SourceCover returns a short-lived link to a textbook's cover. URL is empty
+         * when it came with none.
+         */
+        public async SourceCover(id: string): Promise<CoverLink> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/sources/${encodeURIComponent(id)}/cover`)
+            return await resp.json() as CoverLink
         }
 
         /**

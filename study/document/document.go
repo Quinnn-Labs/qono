@@ -1,6 +1,6 @@
 // Package document pulls the words out of files a learner imports: PDFs
-// (handouts, papers, slides saved as PDF) and PowerPoint decks. The words
-// become a typed note, which the AI then studies like any other.
+// (handouts, papers, slides saved as PDF) and PowerPoint decks, and their
+// covers. The words are what the AI reads of a subject's textbooks.
 //
 // It reads text only. A scanned PDF is pictures of pages with no text in
 // it; Extract reports ErrNoText for one, and the app suggests photographing
@@ -26,8 +26,7 @@ var Types = []string{PDF, PPTX}
 // MaxBytes is the largest file Qono imports.
 const MaxBytes = 25 << 20
 
-// maxChars caps the words kept from one file, so a 400-page book becomes a
-// note the editor can still open and the AI can still read in parts.
+// maxChars caps the words kept from one file: about a 400-page book.
 const maxChars = 200_000
 
 // ErrNoText means the file has no text to read: a scanned PDF, or slides

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"encore.dev/beta/errs"
@@ -21,6 +22,17 @@ import (
 // askSources is how many notes a question across all notes reads.
 const askSources = 5
 
+// askPassages is how many document passages a question about one note
+// reads, beside the note.
+const askPassages = 4
+
+// guideRefs is how many document passages a study guide reads, and
+// guideQueryChars how much of the note picks them.
+const (
+	guideRefs       = 3
+	guideQueryChars = 4000
+)
+
 // maxSourceChars caps each note's text sent with a question, so five long
 // notes still fit a small open model's context.
 const maxSourceChars = 12_000
@@ -30,6 +42,9 @@ const maxSourceChars = 12_000
 //
 //encore:api auth method=POST path=/notes/:id/handwriting
 func (s *Service) ReadHandwriting(ctx context.Context, id string, p *ReadHandwritingParams) (*NoteText, error) {
+	// The app saves its pages before sending them, so every change up to now
+	// is in this read.
+	start := time.Now()
 	b, err := s.ai()
 	if err != nil {
 		return nil, err
@@ -63,6 +78,10 @@ func (s *Service) ReadHandwriting(ctx context.Context, id string, p *ReadHandwri
 	updated, err := l.SetText(ctx, id, text, b.gen.Name())
 	if err != nil {
 		return nil, internal("saving the text", err)
+	}
+	// So the server does not read it again (see inkhook.go).
+	if err := s.store.Owner(l.ID).InkRead(ctx, id, start); err != nil {
+		rlog.Error("marking handwriting read", "note", id, "err", err)
 	}
 	return &NoteText{Text: updated.Text, By: updated.TextBy}, nil
 }
@@ -131,7 +150,13 @@ func (s *Service) WriteStudyGuide(ctx context.Context, id string) (*StudyGuide, 
 	if err := s.spend(ctx, l, b, store.GenerateGuide); err != nil {
 		return nil, err
 	}
-	guide, err := b.gen.StudyGuide(ctx, note.Title, clipRunes(note.Text, maxNotesChars))
+	var refs []generate.Source
+	if note.SubjectID != "" {
+		// The note's words pick the passages, as a question's would.
+		query := note.Title + "\n" + clipRunes(note.Text, guideQueryChars)
+		refs = generate.Matching(query, passageSources(s.passages(ctx, l, note.SubjectID)), guideRefs)
+	}
+	guide, err := b.gen.StudyGuide(ctx, note.Title, clipRunes(note.Text, maxNotesChars), refs)
 	if err != nil {
 		return nil, generationError(err)
 	}
@@ -153,13 +178,20 @@ func (s *Service) Ask(ctx context.Context, p *AskParams) (*AskResponse, error) {
 	l := s.learner()
 	question := strings.TrimSpace(p.Question)
 
-	var notes []*store.Note
-	if noteID := strings.TrimSpace(p.NoteID); noteID != "" {
-		note, err := s.note(ctx, l, noteID)
+	// A question about one note reads that note and the passages of its
+	// subject's documents that match the question. A question across all
+	// notes ranks every note and every document passage together.
+	var (
+		notes     []*store.Note
+		subjectID string
+		one       = strings.TrimSpace(p.NoteID) != ""
+	)
+	if one {
+		note, err := s.note(ctx, l, strings.TrimSpace(p.NoteID))
 		if err != nil {
 			return nil, err
 		}
-		notes = []*store.Note{note}
+		notes, subjectID = []*store.Note{note}, note.SubjectID
 	} else {
 		var err error
 		if notes, err = l.Notes(ctx); err != nil {
@@ -167,17 +199,28 @@ func (s *Service) Ask(ctx context.Context, p *AskParams) (*AskResponse, error) {
 		}
 	}
 	all := make([]generate.Source, 0, len(notes))
-	titles := map[string]string{}
+	cites := map[string]AnswerSource{}
 	for _, n := range notes {
 		if strings.TrimSpace(n.Text) == "" {
 			continue
 		}
 		all = append(all, generate.Source{ID: n.ID, Title: titleOr(n.Title), Text: clipRunes(n.Text, maxSourceChars)})
-		titles[n.ID] = titleOr(n.Title)
+		cites[n.ID] = AnswerSource{ID: n.ID, Title: titleOr(n.Title), Kind: "note", SubjectID: n.SubjectID}
 	}
-	sources := all
-	if p.NoteID == "" {
-		sources = generate.Rank(question, all, askSources)
+	var passages []store.Passage
+	if !one || subjectID != "" {
+		passages = s.passages(ctx, l, subjectID)
+	}
+	for _, ps := range passages {
+		cites[ps.SourceID] = AnswerSource{ID: ps.SourceID, Title: ps.SourceTitle, Kind: "source", SubjectID: ps.SubjectID}
+	}
+	refs := passageSources(passages)
+
+	var sources []generate.Source
+	if one {
+		sources = append(all, generate.Matching(question, refs, askPassages)...)
+	} else {
+		sources = generate.Rank(question, append(all, refs...), askSources)
 	}
 
 	if err := s.spend(ctx, l, b, store.GenerateAsk); err != nil {
@@ -190,8 +233,9 @@ func (s *Service) Ask(ctx context.Context, p *AskParams) (*AskResponse, error) {
 	out := &AskResponse{Answer: ans.Text, By: b.gen.Name(), Sources: []AnswerSource{}}
 	logged := make([]store.MessageSource, 0, len(ans.Sources))
 	for _, id := range ans.Sources {
-		out.Sources = append(out.Sources, AnswerSource{ID: id, Title: titles[id]})
-		logged = append(logged, store.MessageSource{ID: id, Title: titles[id]})
+		c := cites[id]
+		out.Sources = append(out.Sources, c)
+		logged = append(logged, store.MessageSource{ID: id, Title: c.Title, Kind: c.Kind, SubjectID: c.SubjectID})
 	}
 	if err := l.AddExchange(ctx, strings.TrimSpace(p.NoteID), question, ans.Text, logged, b.gen.Name()); err != nil {
 		// The answer is still worth showing; only the history misses it.
@@ -213,6 +257,33 @@ func (s *Service) DeleteNote(ctx context.Context, id string) error {
 		return internal("deleting the note", err)
 	}
 	return nil
+}
+
+// passages reads the passages of the learner's documents: one subject's, or
+// (subjectID empty) every subject's. Documents only add to an answer, so a
+// failure to read them is logged and the answer goes on without them.
+func (s *Service) passages(ctx context.Context, l *store.Learner, subjectID string) []store.Passage {
+	ps, err := l.Passages(ctx, subjectID)
+	if err != nil {
+		rlog.Error("reading document passages", "subject", subjectID, "err", err)
+		return nil
+	}
+	return ps
+}
+
+// passageSources turns passages into sources for the AI. Each carries its
+// document's ID, so citing any passage cites the document, and its title
+// says where in the document it is.
+func passageSources(ps []store.Passage) []generate.Source {
+	out := make([]generate.Source, len(ps))
+	for i, p := range ps {
+		title := p.SourceTitle
+		if p.Place != "" {
+			title += " · " + p.Place
+		}
+		out[i] = generate.Source{ID: p.SourceID, Title: title, Text: p.Text}
+	}
+	return out
 }
 
 // note reads one of the learner's notes, turning "not found" into a 404.

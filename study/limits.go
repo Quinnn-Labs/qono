@@ -34,7 +34,7 @@ var limitMessages = map[string]string{
 // counts it. It counts before the request runs, so a failed request still
 // counts: retrying cannot be used to get around the limit. Requests on the
 // learner's own key, or offline, are not limited.
-func (s *Service) spend(ctx context.Context, l *store.Learner, b brain, kind string) error {
+func (s *Service) spend(ctx context.Context, l generations, b brain, kind string) error {
 	if b.own || b.offline() {
 		return nil
 	}
@@ -49,6 +49,13 @@ func (s *Service) spend(ctx context.Context, l *store.Learner, b brain, kind str
 		return internal("counting the request", err)
 	}
 	return nil
+}
+
+// generations counts and logs a learner's AI requests: a store.Learner when
+// they are signed in, a store.Owner when the server works for them unasked.
+type generations interface {
+	GenerationsSince(ctx context.Context, kind string, t time.Time) (int, error)
+	LogGeneration(ctx context.Context, kind string) error
 }
 
 func startOfDay(t time.Time) time.Time {

@@ -13,6 +13,10 @@
 // (InterludeProjectID, InterludeAPIKey). The owner's email and password come
 // from INTERLUDE_OWNER_EMAIL and INTERLUDE_OWNER_PASSWORD, or are asked for;
 // the password prompt does not echo, so it stays out of shell history.
+//
+// With QONO_WEBHOOK_URL set to the backend's public https URL, it also has
+// Interlude send changes to note pages there, and prints the webhook's
+// signing secret once.
 package main
 
 import (
@@ -79,6 +83,41 @@ func run() error {
 		return fmt.Errorf("allowing uploads: %w", err)
 	}
 	fmt.Println("storage: learners may upload page photos, lecture recordings, PDFs and slides")
+
+	return pagesWebhook(ctx, owner, strings.TrimSpace(os.Getenv("QONO_WEBHOOK_URL")))
+}
+
+// pagesWebhook sends changes to note pages to the backend, which reads
+// handwriting the app didn't (see study/inkhook.go). url is the backend's
+// public https base URL; empty skips it.
+func pagesWebhook(ctx context.Context, owner *interlude.Client, base string) error {
+	if base == "" {
+		fmt.Println("webhook: skipped; set QONO_WEBHOOK_URL to the backend's https URL to read handwriting without the app")
+		return nil
+	}
+	url := strings.TrimSuffix(base, "/") + "/hooks/interlude"
+	hooks := owner.Webhooks()
+	existing, err := hooks.List(ctx)
+	if err != nil {
+		return fmt.Errorf("listing webhooks: %w", err)
+	}
+	for _, h := range existing {
+		if h.Table == store.PagesTable && h.URL == url {
+			fmt.Printf("webhook: %s already sends page changes to %s\n", h.ID, url)
+			return nil
+		}
+	}
+	h, err := hooks.Create(ctx, interlude.CreateWebhook{
+		Table:  store.PagesTable,
+		Events: []string{"insert", "update"},
+		URL:    url,
+	})
+	if err != nil {
+		return fmt.Errorf("creating the webhook: %w", err)
+	}
+	fmt.Printf("webhook: page changes now go to %s\n", url)
+	fmt.Println("  Its signing secret is shown only now. Store it as the backend's InterludeWebhookSecret:")
+	fmt.Printf("  %s\n", h.Secret)
 	return nil
 }
 

@@ -10,6 +10,7 @@ import { useSession } from '../lib/session';
 import { signOutEverywhere } from '../lib/social';
 import { useLoad } from '../lib/useLoad';
 import { clearAvatar, useAvatar } from '../lib/avatar';
+import { checkIn, checkOut, listDevices } from '../lib/devices';
 import { Avatar } from '../ui/Avatar';
 import { IconName } from '../ui/Buttons';
 import { Eyebrow, HeroCard } from '../ui/Desk';
@@ -22,6 +23,7 @@ export default function Settings() {
   const t = useTheme();
   const { user } = useSession();
   const allowance = useLoad(() => api.study.GetAllowance(), []);
+  const devices = useLoad(() => checkIn().then(listDevices), []);
   const [keys, setKeys] = useState<KeySettings | null>(null);
   const [busy, setBusy] = useState(false);
   const avatar = useAvatar(user);
@@ -40,63 +42,13 @@ export default function Settings() {
 
   const ink = t.onHero;
 
-  return (
-    <Screen>
-      <TopBar />
-      <Title>Settings</Title>
-
-      <HeroCard style={{ gap: 0 }}>
-        <View style={styles.profile}>
-          <Pressable
-            onPress={() => router.push('/avatar')}
-            accessibilityRole="button"
-            accessibilityLabel="Change your face"
-            style={({ pressed }) => [styles.face, { borderColor: tint(ink, 0.6), transform: [{ scale: pressed ? 0.96 : 1 }] }]}
-          >
-            <Avatar url={avatar.url} name={user?.displayName} size={76} />
-            <View style={[styles.faceEdit, { backgroundColor: ink }]}>
-              <Feather name="edit-2" size={12} color={t.heroTo} />
-            </View>
-          </Pressable>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[styles.name, { color: ink }]} numberOfLines={1}>
-              {user?.displayName || 'You'}
-            </Text>
-            {!!user?.email && (
-              <Text style={[styles.email, { color: tint(ink, 0.85) }]} numberOfLines={1}>
-                {user.email}
-              </Text>
-            )}
-          </View>
-        </View>
-      </HeroCard>
-
-      <Eyebrow title="AI" />
-      <Group>
-        <Item
-          icon="key"
-          color={t.sun}
-          logo={textKey?.provider}
-          label="AI keys"
-          detail={aiLine}
-          onPress={() => router.push('/keys')}
-        />
-      </Group>
-
-      <Eyebrow title="Studying" />
-      <Group>
-        <Item icon="zap" color={t.coral} label="Daily goal and reminders" detail="Cards a day, and a nudge to review" onPress={() => router.push('/goal')} />
-      </Group>
-
-      <Eyebrow title="You" />
-      <Group>
-        <Item icon="smile" color={t.leaf} label="Your face" detail="Pick an avatar for your desk" onPress={() => router.push('/avatar')} />
-        <Item icon="trash-2" color={t.sky} label="Bin" detail="Deleted notes, kept for 30 days" onPress={() => router.push('/bin')} />
-      </Group>
-
+  // Sign out and the about note, at the end.
+  const footer = (
+    <>
       <Pressable
         onPress={async () => {
           setBusy(true);
+          await checkOut();
           await clearKeys();
           await clearAvatar();
           await signOutEverywhere();
@@ -111,22 +63,96 @@ export default function Settings() {
 
       <View style={[styles.about, { borderColor: t.line }]}>
         <View style={styles.aboutHead}>
- 
-          <Text style={[styles.aboutTitle, { color: t.text }]}>Qono is free and open source</Text>  <Feather name="heart" size={15} color={t.coral} />
+          <Text style={[styles.aboutTitle, { color: t.text }]}>Qono is free and open source</Text>
+          <Feather name="heart" size={15} color={t.coral} />
         </View>
         <Text style={[styles.aboutText, { color: t.muted }]}>
           Your notes and decks live in your account on Interlude, where only you can read them. AI keys stay on this device
           {process.env.EXPO_OS === 'web' ? ' (in this browser)' : ''}.
         </Text>
-        {SOURCE_URL && (
+        {!!SOURCE_URL && (
           <Pressable onPress={() => Linking.openURL(SOURCE_URL)} accessibilityRole="link" style={styles.source}>
             <Feather name="github" size={15} color={t.link} />
             <Text style={{ fontFamily: font.uiBold, color: t.link }}>Read the source</Text>
           </Pressable>
         )}
       </View>
+    </>
+  );
+
+  return (
+    <Screen>
+      <TopBar />
+      <Title>Settings</Title>
+
+        <HeroCard style={{ gap: 0 }}>
+          <View style={styles.profile}>
+            <Pressable
+              onPress={() => router.push('/avatar')}
+              accessibilityRole="button"
+              accessibilityLabel="Change your face"
+              style={({ pressed }) => [styles.face, { borderColor: tint(ink, 0.6), transform: [{ scale: pressed ? 0.96 : 1 }] }]}
+            >
+              <Avatar url={avatar.url} name={user?.displayName} size={76} />
+              <View style={[styles.faceEdit, { backgroundColor: ink }]}>
+                <Feather name="edit-2" size={12} color={t.heroTo} />
+              </View>
+            </Pressable>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.name, { color: ink }]} numberOfLines={1}>
+                {user?.displayName || 'You'}
+              </Text>
+              {!!user?.email && (
+                <Text style={[styles.email, { color: tint(ink, 0.85) }]} numberOfLines={1}>
+                  {user.email}
+                </Text>
+              )}
+            </View>
+          </View>
+        </HeroCard>
+
+
+        <Eyebrow title="AI" />
+        <Group>
+          <Item
+            icon="key"
+            color={t.sun}
+            logo={textKey?.provider}
+            label="AI keys"
+            detail={aiLine}
+            onPress={() => router.push('/keys')}
+          />
+        </Group>
+
+        <Eyebrow title="Studying" />
+        <Group>
+          <Item icon="zap" color={t.coral} label="Daily goal and reminders" detail="Cards a day, and a nudge to review" onPress={() => router.push('/goal')} />
+        </Group>
+
+        <Eyebrow title="You" />
+        <Group>
+          <Item icon="smile" color={t.leaf} label="Your face" detail="Pick an avatar for your desk" onPress={() => router.push('/avatar')} />
+          <Item
+            icon="smartphone"
+            color={t.coral}
+            label="Your devices"
+            detail={devices.data ? deviceLine(devices.data.map((d) => d.name)) : 'Where you’re signed in'}
+            onPress={() => router.push('/devices')}
+          />
+          <Item icon="trash-2" color={t.sky} label="Bin" detail="Deleted notes, kept for 30 days" onPress={() => router.push('/bin')} />
+        </Group>
+
+        {footer}
     </Screen>
   );
+}
+
+/** "iPhone 12 Pro and iPad Air", or "iPhone 12 Pro and 3 more". */
+function deviceLine(names: string[]): string {
+  if (names.length === 0) return 'Where you’re signed in';
+  if (names.length === 1) return names[0]!;
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names[0]} and ${names.length - 1} more`;
 }
 
 /** A grouped card of rows, split by hairlines. */

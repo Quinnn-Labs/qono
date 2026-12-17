@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { Feather } from '@expo/vector-icons';
@@ -7,7 +7,7 @@ import { Feather } from '@expo/vector-icons';
 import { api } from '../api';
 import { message } from '../lib/errors';
 import { interlude } from '../lib/interlude';
-import { listSubjects } from '../lib/subjects';
+import { createSubject, listSubjects, nextColor } from '../lib/subjects';
 import { useLoad } from '../lib/useLoad';
 import { Chip, IconName, PillButton } from '../ui/Buttons';
 import { Screen, TopBar } from '../ui/Screen';
@@ -19,15 +19,16 @@ const PDF = 'application/pdf';
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const MAX_BYTES = 25 * 1024 * 1024;
 
-// What happens after Make it a note, in order.
+// What happens after Add, in order.
 const STAGES = ['Uploading', 'Reading it'] as const;
 
 type Picked = { uri: string; name: string; type: string; size: number | null };
 
 /**
- * Imports a PDF or PowerPoint slides as a typed note. The file is uploaded
- * with the Interlude SDK; the backend reads its text into a note and then
- * deletes the upload.
+ * Adds a PDF or PowerPoint slides to a subject as a textbook: kept to read,
+ * shown on the subject's shelf with its cover, and read by the AI when the
+ * learner asks questions or makes study guides in that subject. The file is
+ * uploaded with the Interlude SDK; the backend reads its text and cover.
  */
 export default function ImportScreen() {
   const t = useTheme();
@@ -37,6 +38,10 @@ export default function ImportScreen() {
   const [file, setFile] = useState<Picked | null>(null);
   const [stage, setStage] = useState<(typeof STAGES)[number] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A subject typed here, for learners who have none yet or want a new one.
+  const [naming, setNaming] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [adding, setAdding] = useState(false);
 
   // Only one picker at a time: a second tap while it opens makes iOS refuse.
   const picking = useRef(false);
@@ -67,8 +72,28 @@ export default function ImportScreen() {
     }
   };
 
+  const addSubject = async () => {
+    const name = newName.trim();
+    if (!name || adding) return;
+    setAdding(true);
+    setError(null);
+    try {
+      const all = subjects.data ?? [];
+      const s = await createSubject(name, nextColor(all), all.length);
+      subjects.refresh();
+      setSubject(s.id);
+      setNaming(false);
+      setNewName('');
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setAdding(false);
+    }
+  };
+
   const go = async () => {
     if (!file) return;
+    if (!subject) return setError('Choose the subject this document belongs to.');
     setError(null);
     try {
       setStage(STAGES[0]);
@@ -76,8 +101,8 @@ export default function ImportScreen() {
       const typed = blob.type === file.type ? blob : new Blob([blob], { type: file.type });
       const upload = await interlude.storage.upload(typed, { fileName: file.name });
       setStage(STAGES[1]);
-      const note = await api.study.ImportDocument({ file_id: upload.id, subject_id: subject ?? '' });
-      router.replace({ pathname: '/note/[id]', params: { id: note.id } });
+      const book = await api.study.ImportDocument({ file_id: upload.id, subject_id: subject });
+      router.replace({ pathname: '/book/[id]', params: { id: book.id } });
     } catch (err) {
       console.warn('[import] importing failed', err);
       setStage(null);
@@ -89,19 +114,11 @@ export default function ImportScreen() {
   const kindColor = isPdf ? t.coral : t.sun;
 
   return (
-    <Screen
-      footer={
-        file ? (
-          <PillButton label={stage ? `${stage}…` : 'Make it a note'} icon="arrow-right" busy={!!stage} onPress={go} />
-        ) : (
-          <PillButton label="Choose a file" icon="folder" onPress={pick} />
-        )
-      }
-    >
+    <Screen>
       <TopBar />
       <View style={{ gap: 6 }}>
-        <Title>Import a document</Title>
-        <Muted>Turn slides, handouts or a reading into a note you can study from.</Muted>
+        <Title>Add a textbook</Title>
+        <Muted>Put slides, handouts or readings on a subject’s shelf, to read in Qono with your notes beside them. Qono reads them too, when you ask questions and make study guides there.</Muted>
       </View>
 
       {file ? (
@@ -174,25 +191,43 @@ export default function ImportScreen() {
       )}
 
       <View style={{ gap: 10 }}>
-        <Label>Then make</Label>
-        <View style={styles.outcomes}>
-          <Outcome icon="layers" color={t.sky} label="Flashcards" />
-          <Outcome icon="check-square" color={t.leaf} label="A quiz" />
-          <Outcome icon="book-open" color={t.navy} label="A study guide" />
-        </View>
-      </View>
-
-      {subjects.data && subjects.data.length > 0 && (
-        <View style={{ gap: 10 }}>
-          <Label>File under</Label>
+        <Label>Subject</Label>
+        {subjects.data && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsOuter} contentContainerStyle={styles.chips}>
-            <Chip label="No subject" on={!subject} onPress={() => setSubject(null)} />
             {subjects.data.map((s) => (
               <Chip key={s.id} label={s.name} dot={s.color} on={subject === s.id} onPress={() => setSubject(s.id)} />
             ))}
+            <Chip label="New subject" icon="plus" on={naming} onPress={() => setNaming((n) => !n)} />
           </ScrollView>
+        )}
+        {naming && (
+          <View style={[styles.newSubject, { backgroundColor: t.surface, borderColor: t.line }]}>
+            <TextInput
+              value={newName}
+              onChangeText={setNewName}
+              onSubmitEditing={addSubject}
+              placeholder="Biology, History 101…"
+              placeholderTextColor={t.faint}
+              autoFocus
+              maxLength={40}
+              returnKeyType="done"
+              style={[styles.newSubjectInput, { color: t.text }]}
+              accessibilityLabel="New subject’s name"
+            />
+            <PillButton label="Add" kind="secondary" busy={adding} disabled={!newName.trim()} onPress={addSubject} />
+          </View>
+        )}
+        {file && !stage && <PillButton label="Add to shelf" icon="arrow-right" disabled={!subject} onPress={go} />}
+      </View>
+
+      <View style={{ gap: 10 }}>
+        <Label>Then it’s there for</Label>
+        <View style={styles.outcomes}>
+          <Outcome icon="book-open" color={t.coral} label="Reading, with your notes" />
+          <Outcome icon="message-circle" color={t.sky} label="Answers in chat" />
+          <Outcome icon="file-text" color={t.navy} label="Study guides" />
         </View>
-      )}
+      </View>
 
       <View style={[styles.tip, { backgroundColor: tint(t.sky, 0.12) }]}>
         <Feather name="camera" size={16} color={t.sky} />
@@ -262,6 +297,8 @@ const styles = StyleSheet.create({
   fileMeta: { fontFamily: font.ui, fontSize: 13 },
   change: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 14, height: 38 },
   changeText: { fontFamily: font.uiBold, fontSize: 13 },
+  newSubject: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 18, borderWidth: 1, paddingLeft: 16, paddingRight: 6, paddingVertical: 6 },
+  newSubjectInput: { flex: 1, fontFamily: font.uiMedium, fontSize: 16, paddingVertical: 8 },
   steps: { flexDirection: 'row', gap: 8 },
   step: { flex: 1, gap: 6 },
   stepBar: { height: 5, borderRadius: 3 },

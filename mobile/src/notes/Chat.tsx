@@ -8,7 +8,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, with
 
 import { api } from '../api';
 import { message } from '../lib/errors';
-import { listMessages, Message } from '../lib/notes';
+import { listMessages, Message, MessageSource } from '../lib/notes';
 import type { IconName } from '../ui/Buttons';
 import { ArtName, Illustration } from '../ui/Illustration';
 import { Markdown } from '../ui/Markdown';
@@ -74,7 +74,8 @@ export function Chat({
       <ScrollView
         ref={scroll}
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
-        contentContainerStyle={styles.list}
+        // An empty chat sits in the middle of the space; a conversation starts at the top.
+        contentContainerStyle={[styles.list, messages?.length === 0 && styles.listEmpty]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -122,22 +123,28 @@ export function Chat({
                   text={m.text}
                   onCite={(n) => {
                     const src = m.sources[n - 1] ?? m.sources[0];
-                    if (src) router.push({ pathname: '/note/[id]', params: { id: src.id } });
+                    if (src) openSource(src);
                   }}
                 />
               </View>
-              {m.sources.length > 0 && !noteId && (
+              {/* In a note's chat the note itself goes without saying: only
+                  the subject's documents it drew on are listed. */}
+              {cited(m, noteId).length > 0 && (
                 <View style={styles.sources}>
-                  {m.sources.map((s, i) => (
+                  {cited(m, noteId).map((s, i) => (
                     <Pressable
                       key={s.id}
-                      onPress={() => router.push({ pathname: '/note/[id]', params: { id: s.id } })}
+                      onPress={() => openSource(s)}
                       accessibilityRole="link"
-                      accessibilityLabel={`Source ${i + 1}: ${s.title}`}
+                      accessibilityLabel={`${s.kind === 'source' ? 'Document' : 'Source'} ${i + 1}: ${s.title}`}
                       style={({ pressed }) => [styles.source, { backgroundColor: t.surface, borderColor: t.line, opacity: pressed ? 0.7 : 1 }]}
                     >
-                      <View style={[styles.sourceNum, { backgroundColor: tint(t.coral, 0.16) }]}>
-                        <Text style={[styles.sourceNumText, { color: t.coral }]}>{i + 1}</Text>
+                      <View style={[styles.sourceNum, { backgroundColor: tint(s.kind === 'source' ? t.sun : t.coral, 0.16) }]}>
+                        {s.kind === 'source' ? (
+                          <Feather name="file-text" size={12} color={t.sun} />
+                        ) : (
+                          <Text style={[styles.sourceNumText, { color: t.coral }]}>{i + 1}</Text>
+                        )}
                       </View>
                       <Text style={[styles.sourceText, { color: t.text }]} numberOfLines={1}>
                         {s.title || 'Untitled'}
@@ -228,8 +235,23 @@ function Dot({ delay }: { delay: number }) {
   return <Animated.View style={[styles.dot, { backgroundColor: t.coral }, style]} />;
 }
 
+/** What an answer cites, less the note a note's chat is about. */
+function cited(m: Message, noteId: string | null): MessageSource[] {
+  return noteId ? m.sources.filter((s) => s.id !== noteId) : m.sources;
+}
+
+/** Opens a cited note, or a cited document's subject, where it is listed. */
+function openSource(s: MessageSource) {
+  if (s.kind === 'source') {
+    if (s.subject_id) router.push({ pathname: '/subject/[id]', params: { id: s.subject_id } });
+    return;
+  }
+  router.push({ pathname: '/note/[id]', params: { id: s.id } });
+}
+
 const styles = StyleSheet.create({
   list: { gap: 18, paddingVertical: 16 },
+  listEmpty: { flexGrow: 1, justifyContent: 'center' },
   empty: { alignItems: 'center', gap: 12, paddingTop: 12 },
   emptyTitle: { fontFamily: font.display, fontSize: 28, lineHeight: 34, textAlign: 'center', marginTop: 4 },
   suggestions: { alignSelf: 'stretch', gap: 10, marginTop: 12 },

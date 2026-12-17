@@ -1,20 +1,26 @@
 // Avatars are DiceBear "adventurer" faces, as Interlude's console draws them
 // (Interlude ADR-0022): one friendly look, never a photo.
 //
-// The Interlude SDK can't save an avatar for a project's end users, so a
-// chosen face is kept on this device. Without one, everyone gets a default
-// face seeded from a hash of their user id: the same on every device, and the
-// image host never learns the id.
+// The face the learner picks is saved in their preferences row, so it is the
+// same on every device they use. The Interlude SDK can't set an end user's
+// avatarUrl, so it lives there rather than on the user. A copy is kept on the
+// device too, so the face shows at once and offline. Without a pick, everyone
+// gets a default face seeded from a hash of their user id: the same on every
+// device, and the image host never learns the id.
 
 import { useEffect, useState } from 'react';
 import { getRandomValues } from 'expo-crypto';
 import type { EndUser } from 'interlude-sdk';
 
 import { device } from './device';
+import { getPrefs, savePrefs } from './prefs';
 
 const PREFIX = 'https://api.dicebear.com/7.x/adventurer/png?seed=';
 const SUFFIX = '&size=128';
-const STORE_KEY = 'qono.avatar-seed';
+/** This device's copy: "<user id> <seed>", or "<user id> " for the default. */
+const CACHE_KEY = 'qono.avatar';
+/** Where earlier versions kept a pick on the device only; moved up once. */
+const LEGACY_KEY = 'qono.avatar-seed';
 const SEED = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** The avatar for a seed. Seeds are URL-safe by construction, so no encoding. */
@@ -39,40 +45,83 @@ export function defaultSeed(userId: string): string {
   return `d${(hash >>> 0).toString(36)}`;
 }
 
-let chosen: string | null | undefined;
-const listeners = new Set<(seed: string | null) => void>();
-
-async function loadSeed(): Promise<string | null> {
-  if (chosen !== undefined) return chosen;
-  const raw = await device.get(STORE_KEY).catch(() => null);
-  chosen = raw && SEED.test(raw) ? raw : null;
-  return chosen;
+function valid(seed: unknown): string | null {
+  return typeof seed === 'string' && SEED.test(seed) ? seed : null;
 }
 
-/** Keeps the chosen face on this device; null goes back to the default. */
-export async function setAvatarSeed(seed: string | null): Promise<void> {
+/** The pick for a user, as far as this device knows: a seed, or null for the default. */
+type Known = { user: string; seed: string | null };
+
+let known: Known | null = null;
+const listeners = new Set<(k: Known | null) => void>();
+const syncing = new Map<string, Promise<void>>();
+
+function tell(next: Known | null) {
+  known = next;
+  listeners.forEach((l) => l(next));
+}
+
+async function remember(user: string, seed: string | null) {
+  tell({ user, seed });
+  await device.set(CACHE_KEY, `${user} ${seed ?? ''}`).catch(() => {});
+}
+
+/** Shows this device's copy at once, then brings it in line with the account. */
+function sync(user: string): Promise<void> {
+  const running = syncing.get(user);
+  if (running) return running;
+  const run = (async () => {
+    const cached = await device.get(CACHE_KEY).catch(() => null);
+    if (cached && known?.user !== user) {
+      const space = cached.indexOf(' ');
+      if (space > 0 && cached.slice(0, space) === user) tell({ user, seed: valid(cached.slice(space + 1)) });
+    }
+    try {
+      let seed = valid((await getPrefs())?.avatar_seed);
+      // A face picked before faces followed the learner: keep it, unless the
+      // account already has one.
+      const legacy = valid(await device.get(LEGACY_KEY).catch(() => null));
+      if (legacy && !seed) {
+        await savePrefs({ avatar_seed: legacy });
+        seed = legacy;
+      }
+      if (legacy) await device.remove(LEGACY_KEY).catch(() => {});
+      await remember(user, seed);
+    } catch {
+      // Offline or the server is away: the device's copy stands for now.
+    }
+  })().finally(() => syncing.delete(user));
+  syncing.set(user, run);
+  return run;
+}
+
+/** Saves the learner's face to their account; null goes back to the default. */
+export async function setAvatarSeed(user: string, seed: string | null): Promise<void> {
   if (seed !== null && !SEED.test(seed)) throw new Error('Not an avatar seed.');
-  chosen = seed;
-  await (seed ? device.set(STORE_KEY, seed) : device.remove(STORE_KEY));
-  listeners.forEach((l) => l(seed));
+  await savePrefs({ avatar_seed: seed });
+  await remember(user, seed);
 }
 
-/** Forgets the chosen face, for signing out. */
-export function clearAvatar(): Promise<void> {
-  return setAvatarSeed(null);
+/** Forgets this device's copy, for signing out. The account keeps the face. */
+export async function clearAvatar(): Promise<void> {
+  tell(null);
+  await device.remove(CACHE_KEY).catch(() => {});
+  await device.remove(LEGACY_KEY).catch(() => {});
 }
 
-/** The signed-in user's avatar: the face chosen here, else the default. */
+/** The signed-in user's avatar: the face they picked, else the default. */
 export function useAvatar(user: EndUser | null): { url: string | null; seed: string | null } {
-  const [seed, setSeed] = useState<string | null | undefined>(chosen);
+  const [now, setNow] = useState<Known | null>(known);
+  const id = user?.id;
   useEffect(() => {
-    loadSeed().then(setSeed);
-    listeners.add(setSeed);
+    listeners.add(setNow);
+    if (id) sync(id);
     return () => {
-      listeners.delete(setSeed);
+      listeners.delete(setNow);
     };
-  }, []);
+  }, [id]);
   if (!user) return { url: null, seed: null };
-  const s = seed ?? defaultSeed(user.id);
+  const picked = now?.user === user.id ? now.seed : null;
+  const s = picked ?? defaultSeed(user.id);
   return { url: avatarUrl(s), seed: s };
 }

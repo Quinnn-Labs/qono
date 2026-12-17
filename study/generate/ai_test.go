@@ -82,6 +82,12 @@ func TestRankFindsTheRelevantNote(t *testing.T) {
 	if none := Rank("quantum chromodynamics", sources, 2); len(none) != 2 {
 		t.Errorf("with no match, want the first 2 sources, got %d", len(none))
 	}
+	if none := Matching("quantum chromodynamics", sources, 2); len(none) != 0 {
+		t.Errorf("Matching with no match = %+v, want none", none)
+	}
+	if got := Matching("pH of acids", sources, 3); len(got) != 1 || got[0].ID != "chem" {
+		t.Errorf("Matching = %+v, want chem only", got)
+	}
 	p := Passages("when did the revolution begin", sources, 1)
 	if len(p) != 1 || p[0].Source != 0 || !strings.Contains(p[0].Text, "1789") {
 		t.Errorf("Passages = %+v", p)

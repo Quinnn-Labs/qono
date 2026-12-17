@@ -30,7 +30,12 @@ const tools: { type: BlockType; icon?: 'list' | 'check-square' | 'code' | 'type'
 
 const continues: BlockType[] = ['check', 'bullet', 'number'];
 
-export function TypedEditor({ note }: { note: Note }) {
+/**
+ * Edits a typed note. Embedded, it fills a floating window beside a
+ * textbook: no top bar or screen edges, and no study tools, which would
+ * leave the book.
+ */
+export function TypedEditor({ note, embedded = false }: { note: Note; embedded?: boolean }) {
   const t = useTheme();
   const [title, setTitle] = useState(note.title);
   const [blocks, setBlocks] = useState<Block[]>(note.blocks.length ? note.blocks : [newBlock()]);
@@ -99,10 +104,14 @@ export function TypedEditor({ note }: { note: Note }) {
   let number = 0;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={['top', 'left', 'right']}>
-      <View style={styles.column}>
-        <NoteBar note={note} status={status} />
-      </View>
+    <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={embedded ? [] : ['top', 'left', 'right']}>
+      {embedded ? (
+        <Text style={[styles.embeddedStatus, { color: t.faint }]}>{status === 'saved' ? 'Saved' : status === 'saving' ? 'Saving…' : status}</Text>
+      ) : (
+        <View style={styles.column}>
+          <NoteBar note={note} status={status} />
+        </View>
+      )}
       <ScrollView contentContainerStyle={[styles.column, styles.page]} keyboardShouldPersistTaps="handled">
         <TextInput
           value={title}
@@ -157,14 +166,16 @@ export function TypedEditor({ note }: { note: Note }) {
               onPress={() => setType(tool.type)}
             />
           ))}
-          <ToolKey
-            icon="zap"
-            label="Study tools"
-            onPress={async () => {
-              await save();
-              router.push({ pathname: '/note/[id]/study', params: { id: note.id } });
-            }}
-          />
+          {!embedded && (
+            <ToolKey
+              icon="zap"
+              label="Study tools"
+              onPress={async () => {
+                await save();
+                router.push({ pathname: '/note/[id]/study', params: { id: note.id } });
+              }}
+            />
+          )}
         </ToolRow>
       </ToolSheet>
     </SafeAreaView>
@@ -235,7 +246,8 @@ function BlockRow({
 }
 
 const styles = StyleSheet.create({
-  column: { width: '100%', maxWidth: 760, alignSelf: 'center', paddingHorizontal: 24 },
+  column: { width: '100%', paddingHorizontal: 24 },
+  embeddedStatus: { fontFamily: font.ui, fontSize: 11, textAlign: 'right', paddingHorizontal: 16, paddingTop: 6 },
   page: { paddingTop: 8, paddingBottom: 40 },
   title: { fontFamily: font.display, fontSize: 38, lineHeight: 44, padding: 0 },
   date: { fontFamily: font.ui, fontSize: 15, marginTop: 6, marginBottom: 22 },

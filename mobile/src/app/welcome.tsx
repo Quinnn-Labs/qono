@@ -29,7 +29,7 @@ export default function Welcome() {
   };
 
   return (
-    <Screen scroll={false} footer={<PillButton label="Get started" onPress={go} />}>
+    <Screen scroll={false} narrow footer={<PillButton label="Get started" onPress={go} />}>
       <View style={styles.page}>
         <Illustration name="thoughts" width={Math.min(width - 48, 380)} />
         <View style={styles.words}>

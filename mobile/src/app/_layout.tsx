@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -9,6 +9,7 @@ import { Nunito_500Medium, Nunito_600SemiBold, Nunito_700Bold_Italic, Nunito_800
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { checkIn } from '../lib/devices';
 import { SessionProvider, useSession } from '../lib/session';
 import { PopupHost } from '../ui/Popup';
 import { dark, useTheme } from '../ui/theme';
@@ -47,6 +48,18 @@ function Routes() {
     if (!loading) SplashScreen.hideAsync().catch(() => {});
   }, [loading]);
 
+  // Keep this device on the learner's list of devices: on sign-in, and each
+  // time the app comes back to the front.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    checkIn();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkIn();
+    });
+    return () => sub.remove();
+  }, [userId]);
+
   if (loading) return null;
 
   return (
@@ -72,6 +85,7 @@ function Routes() {
           <Stack.Screen name="record" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="settings" />
           <Stack.Screen name="avatar" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="devices" />
           <Stack.Screen name="keys" />
           <Stack.Screen name="bin" />
           <Stack.Screen name="deck/[id]" />

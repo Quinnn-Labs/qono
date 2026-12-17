@@ -5,9 +5,11 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
 import { avatarUrl, defaultSeed, randomSeed, setAvatarSeed, useAvatar } from '../lib/avatar';
+import { message } from '../lib/errors';
 import { useSession } from '../lib/session';
 import { Avatar } from '../ui/Avatar';
 import { PillButton } from '../ui/Buttons';
+import { Alert } from '../ui/Popup';
 import { Screen, TopBar } from '../ui/Screen';
 import { Muted, Title } from '../ui/Text';
 import { font, lift, useTheme } from '../ui/theme';
@@ -31,17 +33,21 @@ export default function AvatarPicker() {
   const [picked, setPicked] = useState<string | null>(current.seed);
   const [busy, setBusy] = useState(false);
 
-  const cols = 4;
+  // Four across on a phone, six on an iPad, so the faces stay face-sized.
+  const cols = width >= 700 ? 6 : 4;
   const gap = 12;
-  const cell = Math.floor((Math.min(width, 680) - 48 - gap * (cols - 1)) / cols);
+  const cell = Math.floor((width - 48 - gap * (cols - 1)) / cols);
   const choice = picked ?? fallback;
 
   const save = async () => {
+    if (!user) return;
     setBusy(true);
     try {
-      await setAvatarSeed(choice === fallback ? null : choice);
+      await setAvatarSeed(user.id, choice === fallback ? null : choice);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       router.back();
+    } catch (err) {
+      Alert.alert('Couldn’t save your face', message(err));
     } finally {
       setBusy(false);
     }
@@ -55,7 +61,7 @@ export default function AvatarPicker() {
           <Avatar url={avatarUrl(choice)} name={user?.displayName} size={120} />
         </View>
         <Title style={{ textAlign: 'center' }}>Pick a face</Title>
-        <Muted style={{ textAlign: 'center' }}>It shows on your desk. Kept on this device.</Muted>
+        <Muted style={{ textAlign: 'center' }}>It shows on your desk, on every device you use.</Muted>
       </View>
 
       <View style={[styles.grid, { gap }]}>
