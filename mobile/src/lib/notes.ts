@@ -96,6 +96,27 @@ export async function listNotes(opts: { bin?: boolean } = {}): Promise<Note[]> {
   return opts.bin ? notes : [...notes.filter((n) => n.pinned), ...notes.filter((n) => !n.pinned)];
 }
 
+/** The most recently changed notes, newest first: a few rows, for the desk. */
+export async function recentNotes(limit: number): Promise<Note[]> {
+  const rows = await interlude.table('notes').list({
+    filters: [{ column: 'deleted_at', op: 'is', value: 'null' }],
+    orderBy: 'updated_at',
+    order: 'DESC',
+    limit,
+  });
+  return rows.map(toNote);
+}
+
+/** How many notes (not in the bin) each subject holds, counted by the server. */
+export async function notesPerSubject(): Promise<Map<string, number>> {
+  const { groups } = await interlude.table('notes').summarize({
+    measure: 'count',
+    groupBy: 'subject_id',
+    filters: [{ column: 'deleted_at', op: 'is', value: 'null' }],
+  });
+  return new Map(groups.filter((g) => g.key != null).map((g) => [String(g.key), Number(g.value ?? 0)]));
+}
+
 /** Files a note under a subject, or under none. */
 export function fileNote(id: string, subjectId: string | null) {
   return updateNote(id, { subject_id: subjectId });
@@ -212,10 +233,17 @@ export type Message = {
   createdAt: string;
 };
 
-/** The chat about one note, or across all notes (noteId null). */
-export async function listMessages(noteId: string | null): Promise<Message[]> {
+/** The chat about one note, one resource (sourceId), or across everything (both null). */
+export async function listMessages(noteId: string | null, sourceId: string | null = null): Promise<Message[]> {
   const rows = await interlude.table('messages').list({
-    filters: [noteId ? { column: 'note_id', op: 'eq', value: noteId } : { column: 'note_id', op: 'is', value: 'null' }],
+    filters: noteId
+      ? [{ column: 'note_id', op: 'eq', value: noteId }]
+      : sourceId
+        ? [{ column: 'source_id', op: 'eq', value: sourceId }]
+        : [
+            { column: 'note_id', op: 'is', value: 'null' },
+            { column: 'source_id', op: 'is', value: 'null' },
+          ],
     orderBy: 'created_at',
     order: 'ASC',
     limit: 200,

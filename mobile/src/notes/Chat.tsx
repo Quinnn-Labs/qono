@@ -1,7 +1,7 @@
 import { ComponentRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
@@ -14,6 +14,7 @@ import { ArtName, Illustration } from '../ui/Illustration';
 import { Markdown } from '../ui/Markdown';
 import { Muted } from '../ui/Text';
 import { font, lift, tint, useTheme } from '../ui/theme';
+import { QonoMark } from '../ui/Logo';
 
 /**
  * A chat with Qono about the learner's notes: one note (noteId) or all of
@@ -21,12 +22,15 @@ import { font, lift, tint, useTheme } from '../ui/theme';
  */
 export function Chat({
   noteId,
+  sourceId = null,
   suggestions,
   empty,
   art,
   title,
 }: {
   noteId: string | null;
+  /** Asks about one resource the learner is reading, instead of notes. */
+  sourceId?: string | null;
   suggestions: string[];
   empty: string;
   /** A big headline over the empty chat. */
@@ -42,8 +46,8 @@ export function Chat({
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
-    listMessages(noteId).then(setMessages, (err) => setError(message(err)));
-  }, [noteId]);
+    listMessages(noteId, sourceId).then(setMessages, (err) => setError(message(err)));
+  }, [noteId, sourceId]);
 
   const send = async (q = draft) => {
     const question = q.trim();
@@ -55,7 +59,7 @@ export function Chat({
     setMessages((m) => [...(m ?? []), mine]);
     setThinking(true);
     try {
-      const res = await api.study.Ask({ question, note_id: noteId ?? '' });
+      const res = await api.study.Ask({ question, note_id: noteId ?? '', source_id: sourceId ?? '' });
       setMessages((m) => [
         ...(m ?? []),
         { id: `local-${Date.now()}-a`, role: 'qono', text: res.answer, sources: res.sources, createdAt: new Date().toISOString() },
@@ -123,7 +127,7 @@ export function Chat({
                   text={m.text}
                   onCite={(n) => {
                     const src = m.sources[n - 1] ?? m.sources[0];
-                    if (src) openSource(src);
+                    if (src) openSource(src, sourceId);
                   }}
                 />
               </View>
@@ -134,7 +138,7 @@ export function Chat({
                   {cited(m, noteId).map((s, i) => (
                     <Pressable
                       key={s.id}
-                      onPress={() => openSource(s)}
+                      onPress={() => openSource(s, sourceId)}
                       accessibilityRole="link"
                       accessibilityLabel={`${s.kind === 'source' ? 'Document' : 'Source'} ${i + 1}: ${s.title}`}
                       style={({ pressed }) => [styles.source, { backgroundColor: t.surface, borderColor: t.line, opacity: pressed ? 0.7 : 1 }]}
@@ -213,13 +217,13 @@ const looks: { icon: IconName; color: 'sun' | 'sky' | 'leaf' | 'coral' }[] = [
   { icon: 'star', color: 'coral' },
 ];
 
-/** Qono's mark: a small sun with sparkles in it. */
+/** Qono's badge: the two o’s, in their own colours, on the sun gradient. */
 function Orb({ size }: { size: number }) {
   const t = useTheme();
   return (
     <View style={[styles.orb, { width: size, height: size, borderRadius: size / 2 }]}>
       <LinearGradient colors={[t.heroFrom, t.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <MaterialCommunityIcons name="creation" size={size * 0.5} color={t.onHero} />
+      <QonoMark size={size * 0.26} gap={2} />
     </View>
   );
 }
@@ -240,10 +244,14 @@ function cited(m: Message, noteId: string | null): MessageSource[] {
   return noteId ? m.sources.filter((s) => s.id !== noteId) : m.sources;
 }
 
-/** Opens a cited note, or a cited document's subject, where it is listed. */
-function openSource(s: MessageSource) {
+/**
+ * Opens a cited note or resource. In the chat about a resource, citing that
+ * same resource goes back to it, where the learner was reading.
+ */
+function openSource(s: MessageSource, chatSource: string | null) {
   if (s.kind === 'source') {
-    if (s.subject_id) router.push({ pathname: '/subject/[id]', params: { id: s.subject_id } });
+    if (s.id === chatSource) router.back();
+    else router.push({ pathname: '/book/[id]', params: { id: s.id } });
     return;
   }
   router.push({ pathname: '/note/[id]', params: { id: s.id } });

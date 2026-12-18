@@ -6,7 +6,7 @@ import { Feather } from '@expo/vector-icons';
 import { dueByDeck, listDecks, progress } from '../../lib/data';
 import { message } from '../../lib/errors';
 import { getGoal } from '../../lib/goal';
-import { listNotes, Note, NoteKind } from '../../lib/notes';
+import { Note, NoteKind, notesPerSubject, recentNotes } from '../../lib/notes';
 import { useAvatar } from '../../lib/avatar';
 import { useSession } from '../../lib/session';
 import { listSubjects } from '../../lib/subjects';
@@ -27,10 +27,16 @@ const places: NavItem[] = [
   { href: '/study', label: 'Study', icon: 'layers' },
 ];
 
+/** Recent notes shown on the desk; one more is fetched to know whether to offer "See all". */
+const RECENT = 5;
+
 async function load() {
-  const [subjects, notes, decks, due, prog, goal] = await Promise.all([
+  // Only what the desk shows: counts come from the server, and just the
+  // newest notes are fetched, not every note with its whole text.
+  const [subjects, notes, perSubject, decks, due, prog, goal] = await Promise.all([
     listSubjects(),
-    listNotes(),
+    recentNotes(RECENT + 1),
+    notesPerSubject(),
     listDecks(),
     dueByDeck(),
     progress(),
@@ -38,8 +44,6 @@ async function load() {
   ]);
   const ready = new Set(decks.map((d) => d.id));
   const dueTotal = [...due].reduce((n, [deck, count]) => n + (ready.has(deck) ? count : 0), 0);
-  const perSubject = new Map<string, number>();
-  for (const n of notes) if (n.subjectId) perSubject.set(n.subjectId, (perSubject.get(n.subjectId) ?? 0) + 1);
   return { subjects, notes, prog, goal, dueTotal, perSubject };
 }
 
@@ -64,7 +68,7 @@ export default function DeskScreen() {
   const name = user?.displayName?.trim() ?? '';
   const firstName = name.split(' ')[0];
   const avatar = useAvatar(user);
-  const recent = 5;
+  const recent = RECENT;
   const subjectOf = (n: Note) => data?.subjects.find((s) => s.id === n.subjectId);
 
   return (

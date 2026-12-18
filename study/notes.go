@@ -22,6 +22,11 @@ import (
 // askSources is how many notes a question across all notes reads.
 const askSources = 5
 
+// sourceAskPassages is how many of a resource's passages a question about
+// that resource reads: the best matches, topped up from its opening pages
+// when few match (as for "give me a rundown").
+const sourceAskPassages = 8
+
 // askPassages is how many document passages a question about one note
 // reads, beside the note.
 const askPassages = 4
@@ -177,6 +182,9 @@ func (s *Service) Ask(ctx context.Context, p *AskParams) (*AskResponse, error) {
 	}
 	l := s.learner()
 	question := strings.TrimSpace(p.Question)
+	if id := strings.TrimSpace(p.SourceID); id != "" {
+		return s.askSource(ctx, b, l, id, question)
+	}
 
 	// A question about one note reads that note and the passages of its
 	// subject's documents that match the question. A question across all
@@ -237,8 +245,61 @@ func (s *Service) Ask(ctx context.Context, p *AskParams) (*AskResponse, error) {
 		out.Sources = append(out.Sources, c)
 		logged = append(logged, store.MessageSource{ID: id, Title: c.Title, Kind: c.Kind, SubjectID: c.SubjectID})
 	}
-	if err := l.AddExchange(ctx, strings.TrimSpace(p.NoteID), question, ans.Text, logged, b.gen.Name()); err != nil {
+	if err := l.AddExchange(ctx, strings.TrimSpace(p.NoteID), "", question, ans.Text, logged, b.gen.Name()); err != nil {
 		// The answer is still worth showing; only the history misses it.
+		rlog.Error("logging a chat exchange", "err", err)
+	}
+	return out, nil
+}
+
+// askSource answers a question about one resource from its own text: the
+// passages that best match the question, and its opening passages when few
+// do, so a broad question still has something to go on.
+func (s *Service) askSource(ctx context.Context, b brain, l *store.Learner, id, question string) (*AskResponse, error) {
+	src, err := l.Source(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, &errs.Error{Code: errs.NotFound, Message: "that resource is gone"}
+	}
+	if err != nil {
+		return nil, internal("reading the resource", err)
+	}
+	passages, err := l.SourcePassages(ctx, src)
+	if err != nil {
+		return nil, internal("reading the resource", err)
+	}
+	if len(passages) == 0 {
+		return nil, invalid("Qono has no text from this resource to answer from")
+	}
+	refs := passageSources(passages)
+	sources := generate.Matching(question, refs, sourceAskPassages)
+	picked := map[string]bool{}
+	for _, r := range sources {
+		picked[r.Title+"\x00"+r.Text] = true
+	}
+	for _, r := range refs {
+		if len(sources) >= sourceAskPassages {
+			break
+		}
+		if !picked[r.Title+"\x00"+r.Text] {
+			sources = append(sources, r)
+		}
+	}
+
+	if err := s.spend(ctx, l, b, store.GenerateAsk); err != nil {
+		return nil, err
+	}
+	ans, err := b.gen.Ask(ctx, question, sources)
+	if err != nil {
+		return nil, generationError(err)
+	}
+	cite := AnswerSource{ID: src.ID, Title: src.Title, Kind: "source", SubjectID: src.SubjectID}
+	out := &AskResponse{Answer: ans.Text, By: b.gen.Name(), Sources: []AnswerSource{}}
+	logged := []store.MessageSource{}
+	for range ans.Sources {
+		out.Sources = append(out.Sources, cite)
+		logged = append(logged, store.MessageSource{ID: cite.ID, Title: cite.Title, Kind: cite.Kind, SubjectID: cite.SubjectID})
+	}
+	if err := l.AddExchange(ctx, "", src.ID, question, ans.Text, logged, b.gen.Name()); err != nil {
 		rlog.Error("logging a chat exchange", "err", err)
 	}
 	return out, nil

@@ -95,7 +95,7 @@ export default function SubjectScreen() {
           <View style={styles.stats}>
             <Stat icon="file-text" label={plural(notes.length, 'note')} />
             <Stat icon="layers" label={plural(decks.length, 'deck')} />
-            {sources.length > 0 && <Stat icon="book" label={plural(sources.length, 'textbook')} />}
+            {sources.length > 0 && <Stat icon="book" label={plural(sources.length, 'resource')} />}
             {due > 0 && <Stat icon="clock" label={`${due} due`} />}
           </View>
           {due > 0 && (
@@ -137,7 +137,7 @@ export default function SubjectScreen() {
         </List>
       )}
 
-      <Eyebrow title="Textbooks" />
+      <Eyebrow title="Resources" />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelfOuter} contentContainerStyle={styles.shelf}>
         {sources.map((src) => (
           <Pressable
@@ -161,7 +161,7 @@ export default function SubjectScreen() {
         <Pressable
           onPress={() => importDocument(id)}
           accessibilityRole="button"
-          accessibilityLabel="Add a textbook"
+          accessibilityLabel="Add a resource"
           style={({ pressed }) => [styles.shelfBook, { opacity: pressed ? 0.7 : 1 }]}
         >
           <View style={[styles.addBook, { borderColor: t.faint }]}>
@@ -171,7 +171,7 @@ export default function SubjectScreen() {
         </Pressable>
       </ScrollView>
       {sources.length === 0 && (
-        <Muted style={{ fontSize: 14 }}>Textbooks you add here are yours to read, and Qono reads them too when you ask questions or make study guides in {subject.name}.</Muted>
+        <Muted style={{ fontSize: 14 }}>Resources you add here are yours to read, and Qono reads them too when you ask questions or make study guides in {subject.name}.</Muted>
       )}
 
       {decks.length > 0 && (

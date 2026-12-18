@@ -86,6 +86,7 @@ function Routes() {
           <Stack.Screen name="settings" />
           <Stack.Screen name="avatar" options={{ presentation: 'modal' }} />
           <Stack.Screen name="devices" />
+          <Stack.Screen name="resource-ask/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="keys" />
           <Stack.Screen name="bin" />
           <Stack.Screen name="deck/[id]" />

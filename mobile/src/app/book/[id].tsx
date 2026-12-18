@@ -3,6 +3,7 @@ import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, Vie
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 
 import { message } from '../../lib/errors';
 import { fileUrl, getSource, listPassages, Passage, Source, sourceSize } from '../../lib/sources';
@@ -10,14 +11,18 @@ import { getSubject } from '../../lib/subjects';
 import { useLoad } from '../../lib/useLoad';
 import { NotesWindow } from '../../notes/NotesWindow';
 import { IconButton } from '../../ui/Buttons';
+import { QonoMark } from '../../ui/Logo';
 import { Screen, TopBar } from '../../ui/Screen';
 import { Muted } from '../../ui/Text';
 import { font, lift, tint, useTheme } from '../../ui/theme';
 
-// react-native-pdf is native code, missing on the web build: there, every
-// book opens in its text view.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const Pdf: typeof import('react-native-pdf').default | null = Platform.OS === 'web' ? null : require('react-native-pdf').default;
+// react-native-pdf is native code, missing on the web build and in Expo Go:
+// there, every book opens in its text view.
+const Pdf: typeof import('react-native-pdf').default | null =
+  Platform.OS === 'web' || Constants.executionEnvironment === ExecutionEnvironment.StoreClient
+    ? null
+    : // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('react-native-pdf').default;
 
 type View_ = 'pages' | 'text';
 
@@ -86,23 +91,26 @@ export default function BookScreen() {
       {notesOpen ? (
         <NotesWindow subjectId={source.subjectId} color={subject.color} onClose={() => setNotesOpen(false)} />
       ) : (
-        <Pressable
-          onPress={() => setNotesOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Open your notes beside the book"
-          style={({ pressed }) => [
-            styles.fab,
-            lift(t, 2),
-            {
-              bottom: insets.bottom + 20,
-              backgroundColor: subject.color,
-              transform: [{ scale: pressed ? 0.95 : 1 }],
-            },
-          ]}
-        >
-          <Feather name="edit-3" size={20} color={t.onHero} />
-          <Text style={[styles.fabText, { color: t.onHero }]}>Notes</Text>
-        </Pressable>
+        <View style={[styles.fabs, { bottom: insets.bottom + 20 }]}>
+          <Pressable
+            onPress={() => router.push({ pathname: '/resource-ask/[id]', params: { id: source.id } })}
+            accessibilityRole="button"
+            accessibilityLabel="Ask Qono about this resource"
+            style={({ pressed }) => [styles.fab, lift(t, 2), { backgroundColor: t.text, transform: [{ scale: pressed ? 0.95 : 1 }] }]}
+          >
+            <QonoMark size={13} gap={2} />
+            <Text style={[styles.fabText, { color: t.bg }]}>Ask</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setNotesOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Open your notes beside this resource"
+            style={({ pressed }) => [styles.fab, lift(t, 2), { backgroundColor: subject.color, transform: [{ scale: pressed ? 0.95 : 1 }] }]}
+          >
+            <Feather name="edit-3" size={20} color={t.onHero} />
+            <Text style={[styles.fabText, { color: t.onHero }]}>Notes</Text>
+          </Pressable>
+        </View>
       )}
     </View>
   );
@@ -255,9 +263,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   pageBadgeText: { fontFamily: font.uiBold, fontSize: 12 },
+  fabs: { position: 'absolute', right: 20, flexDirection: 'row', gap: 10 },
   fab: {
-    position: 'absolute',
-    right: 20,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,

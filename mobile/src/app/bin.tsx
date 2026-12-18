@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
@@ -29,12 +30,56 @@ export default function Bin() {
       },
     ]);
 
+  // Deletes every note in the bin for good, a few at a time. Notes that
+  // fail stay in the bin, and the learner is told how many.
+  const [emptying, setEmptying] = useState(false);
+  const emptyBin = () => {
+    if (!notes?.length) return;
+    const all = notes.map((n) => n.id);
+    Alert.alert(
+      all.length === 1 ? 'Delete the note in the bin for good?' : `Delete all ${all.length} notes for good?`,
+      'Their pages, recordings and chats go too. This can’t be undone.',
+      [
+        { text: 'Keep them', style: 'cancel' },
+        {
+          text: 'Delete all',
+          style: 'destructive',
+          onPress: async () => {
+            setEmptying(true);
+            let failed = 0;
+            for (let i = 0; i < all.length; i += 3) {
+              const done = await Promise.allSettled(all.slice(i, i + 3).map((id) => api.study.DeleteNote(id)));
+              failed += done.filter((r) => r.status === 'rejected').length;
+            }
+            setEmptying(false);
+            refresh();
+            if (failed) Alert.alert('Some notes are still here', `${failed === 1 ? '1 note' : `${failed} notes`} couldn’t be deleted. Try again in a moment.`);
+          },
+        },
+      ],
+    );
+  };
+
   return (
     <Screen>
       <TopBar />
-      <View style={{ gap: 6 }}>
-        <Title>Bin</Title>
-        {notes && notes.length > 0 && <Muted>{notes.length === 1 ? '1 deleted note' : `${notes.length} deleted notes`}</Muted>}
+      <View style={styles.head}>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Title>Bin</Title>
+          {notes && notes.length > 0 && <Muted>{notes.length === 1 ? '1 deleted note' : `${notes.length} deleted notes`}</Muted>}
+        </View>
+        {notes && notes.length > 0 && (
+          <Pressable
+            onPress={emptyBin}
+            disabled={emptying}
+            accessibilityRole="button"
+            accessibilityLabel="Delete every note in the bin for good"
+            style={({ pressed }) => [styles.emptyAll, { backgroundColor: t.dangerSoft, opacity: emptying ? 0.6 : pressed ? 0.7 : 1 }]}
+          >
+            {emptying ? <ActivityIndicator size="small" color={t.danger} /> : <Feather name="trash-2" size={15} color={t.danger} />}
+            <Text style={[styles.actionText, { color: t.danger }]}>{emptying ? 'Deleting…' : 'Delete all'}</Text>
+          </Pressable>
+        )}
       </View>
 
       <View style={[styles.info, { backgroundColor: tint(t.sky, 0.12) }]}>
@@ -126,6 +171,8 @@ function daysLeft(deletedAt: string | null): number {
 }
 
 const styles = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  emptyAll: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 14, height: 40, paddingHorizontal: 14, marginBottom: 4 },
   info: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 },
   infoText: { flex: 1, fontFamily: font.uiMedium, fontSize: 14, lineHeight: 19 },
   empty: { alignItems: 'center', gap: 10, marginTop: 40 },

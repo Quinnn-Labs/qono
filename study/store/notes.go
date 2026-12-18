@@ -94,16 +94,16 @@ type MessageSource struct {
 
 // AddExchange logs a question and its answer, about one note or (noteID
 // empty) all of them.
-func (l *Learner) AddExchange(ctx context.Context, noteID, question, answer string, sources []MessageSource, model string) error {
+func (l *Learner) AddExchange(ctx context.Context, noteID, sourceID, question, answer string, sources []MessageSource, model string) error {
 	t := l.as.Table(MessagesTable)
 	if _, err := t.Insert(ctx, interlude.Row{
-		"owner_id": l.ID, "note_id": nullIfEmpty(noteID), "role": "learner", "text": question,
+		"owner_id": l.ID, "note_id": nullIfEmpty(noteID), "source_id": nullIfEmpty(sourceID), "role": "learner", "text": question,
 	}); err != nil {
 		return err
 	}
 	// The answer is written after the question, so created_at orders them.
 	_, err := t.Insert(ctx, interlude.Row{
-		"owner_id": l.ID, "note_id": nullIfEmpty(noteID), "role": "qono", "text": answer,
+		"owner_id": l.ID, "note_id": nullIfEmpty(noteID), "source_id": nullIfEmpty(sourceID), "role": "qono", "text": answer,
 		"sources": sources, "model": model,
 	})
 	return err

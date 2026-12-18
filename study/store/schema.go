@@ -178,12 +178,13 @@ var Schema = []TableSpec{
 		Access: ownerOnly,
 	},
 	{
-		// messages are chats with the AI about the learner's notes: about one
-		// note (note_id set) or all of them.
+		// messages are chats with the AI: about one note (note_id set), one
+		// resource the learner is reading (source_id set), or everything.
 		Name: MessagesTable,
 		Columns: []interlude.Column{
 			{Name: "owner_id", Type: "uuid", NotNull: true},
 			{Name: "note_id", Type: "uuid"},
+			{Name: "source_id", Type: "uuid"},
 			{Name: "role", Type: "text", NotNull: true}, // learner or qono
 			{Name: "text", Type: "text", NotNull: true},
 			// sources is a JSON array of {id, title} for the notes an answer

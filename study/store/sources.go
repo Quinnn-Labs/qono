@@ -118,6 +118,9 @@ func (l *Learner) DeleteSource(ctx context.Context, id string) error {
 	if err := l.deleteMine(ctx, PassagesTable, "source_id", src.ID); err != nil {
 		return err
 	}
+	if err := l.deleteMine(ctx, MessagesTable, "source_id", src.ID); err != nil {
+		return err
+	}
 	if src.FileID != "" {
 		if err := l.deleteFile(ctx, src.FileID); err != nil {
 			return fmt.Errorf("deleting the document: %w", err)
@@ -228,6 +231,34 @@ func (l *Learner) Passages(ctx context.Context, subjectID string) ([]Passage, er
 			if !ok {
 				continue // its source is still being written, or being deleted
 			}
+			out = append(out, Passage{
+				Place: str(r["place"]), Text: str(r["text"]),
+				SourceID: src.ID, SourceTitle: src.Title, SubjectID: src.SubjectID,
+			})
+		}
+		if !page.HasMore {
+			break
+		}
+	}
+	return out, nil
+}
+
+// SourcePassages reads one source's passages in reading order, up to
+// maxPassagesPerSubject, for questions about that source alone.
+func (l *Learner) SourcePassages(ctx context.Context, src *Source) ([]Passage, error) {
+	var out []Passage
+	for offset := 0; offset < maxPassagesPerSubject; offset += passagePage {
+		page, err := l.as.Table(PassagesTable).Page(ctx, &interlude.ListOptions{
+			Filters: []interlude.Filter{{Column: "source_id", Op: interlude.OpEq, Value: src.ID}},
+			OrderBy: "position",
+			Order:   "ASC",
+			Limit:   min(passagePage, maxPassagesPerSubject-offset),
+			Offset:  offset,
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range page.Rows {
 			out = append(out, Passage{
 				Place: str(r["place"]), Text: str(r["text"]),
 				SourceID: src.ID, SourceTitle: src.Title, SubjectID: src.SubjectID,

@@ -190,6 +190,9 @@ type AskParams struct {
 	Question string `json:"question"`
 	// NoteID limits the question to one note. Empty asks all of them.
 	NoteID string `json:"note_id"`
+	// SourceID limits the question to one resource the learner is reading.
+	// At most one of NoteID and SourceID is set.
+	SourceID string `json:"source_id,omitempty"`
 }
 
 // Validate runs before Ask.
@@ -200,6 +203,9 @@ func (p *AskParams) Validate() error {
 	}
 	if utf8.RuneCountInString(q) > maxQuestion {
 		return invalid("keep the question under 1000 characters")
+	}
+	if strings.TrimSpace(p.NoteID) != "" && strings.TrimSpace(p.SourceID) != "" {
+		return invalid("ask about a note or a resource, not both")
 	}
 	return nil
 }

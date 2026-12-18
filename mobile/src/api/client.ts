@@ -200,6 +200,12 @@ export namespace study {
          * NoteID limits the question to one note. Empty asks all of them.
          */
         "note_id": string
+
+        /**
+         * SourceID limits the question to one resource the learner is reading.
+         * At most one of NoteID and SourceID is set.
+         */
+        "source_id": string
     }
 
     /**

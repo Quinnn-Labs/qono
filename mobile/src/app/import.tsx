@@ -117,7 +117,7 @@ export default function ImportScreen() {
     <Screen>
       <TopBar />
       <View style={{ gap: 6 }}>
-        <Title>Add a textbook</Title>
+        <Title>Add a resource</Title>
         <Muted>Put slides, handouts or readings on a subject’s shelf, to read in Qono with your notes beside them. Qono reads them too, when you ask questions and make study guides there.</Muted>
       </View>
 
