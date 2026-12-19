@@ -246,12 +246,12 @@ function cited(m: Message, noteId: string | null): MessageSource[] {
 
 /**
  * Opens a cited note or resource. In the chat about a resource, citing that
- * same resource goes back to it, where the learner was reading.
+ * same resource does nothing: the learner is reading it already.
  */
 function openSource(s: MessageSource, chatSource: string | null) {
   if (s.kind === 'source') {
-    if (s.id === chatSource) router.back();
-    else router.push({ pathname: '/book/[id]', params: { id: s.id } });
+    // The chat about a resource floats over it already.
+    if (s.id !== chatSource) router.push({ pathname: '/book/[id]', params: { id: s.id } });
     return;
   }
   router.push({ pathname: '/note/[id]', params: { id: s.id } });

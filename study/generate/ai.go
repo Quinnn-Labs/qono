@@ -89,6 +89,30 @@ func (a *AI) Deck(ctx context.Context, notes Notes) (*Deck, error) {
 	return Normalize(&d)
 }
 
+// Quiz implements Generator.
+func (a *AI) Quiz(ctx context.Context, subject, notes string, refs []Source, n int) ([]Question, error) {
+	n = max(1, min(n, MaxQuizQuestions))
+	var b strings.Builder
+	fmt.Fprintf(&b, "Write %d questions on the subject %q.\n\n", n, subject)
+	if strings.TrimSpace(notes) != "" {
+		fmt.Fprintf(&b, "<notes>\n%s\n</notes>\n\n", notes)
+	}
+	for _, r := range refs {
+		fmt.Fprintf(&b, "<reference title=%q>\n%s\n</reference>\n\n", r.Title, r.Text)
+	}
+	text, err := a.m.Complete(ctx, Request{System: quizSystem, Schema: quizSchema, Text: b.String(), MaxTokens: 16000, Effort: EffortMedium})
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Questions []Question `json:"questions"`
+	}
+	if err := json.Unmarshal([]byte(jsonObject(text)), &out); err != nil {
+		return nil, fmt.Errorf("reading the generated quiz: %w", err)
+	}
+	return NormalizeQuiz(out.Questions, n)
+}
+
 // Explain implements Generator.
 func (a *AI) Explain(ctx context.Context, e Explanation) (string, error) {
 	var b strings.Builder

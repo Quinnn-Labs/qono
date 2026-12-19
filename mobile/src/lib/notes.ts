@@ -6,6 +6,7 @@
 import type { Row } from 'interlude-sdk';
 
 import { interlude } from './interlude';
+import { isNetworkError, readTable } from './offline';
 
 export type NoteKind = 'typed' | 'handwritten' | 'lecture';
 
@@ -86,7 +87,7 @@ export function blocksToText(blocks: Block[]): string {
 
 /** The learner's notes, pinned first then newest. */
 export async function listNotes(opts: { bin?: boolean } = {}): Promise<Note[]> {
-  const rows = await interlude.table('notes').list({
+  const rows = await readTable('notes').list({
     filters: [{ column: 'deleted_at', op: 'is', value: opts.bin ? 'not_null' : 'null' }],
     orderBy: opts.bin ? 'deleted_at' : 'updated_at',
     order: 'DESC',
@@ -98,7 +99,7 @@ export async function listNotes(opts: { bin?: boolean } = {}): Promise<Note[]> {
 
 /** The most recently changed notes, newest first: a few rows, for the desk. */
 export async function recentNotes(limit: number): Promise<Note[]> {
-  const rows = await interlude.table('notes').list({
+  const rows = await readTable('notes').list({
     filters: [{ column: 'deleted_at', op: 'is', value: 'null' }],
     orderBy: 'updated_at',
     order: 'DESC',
@@ -107,23 +108,22 @@ export async function recentNotes(limit: number): Promise<Note[]> {
   return rows.map(toNote);
 }
 
-/** How many notes (not in the bin) each subject holds, counted by the server. */
-export async function notesPerSubject(): Promise<Map<string, number>> {
-  const { groups } = await interlude.table('notes').summarize({
-    measure: 'count',
-    groupBy: 'subject_id',
-    filters: [{ column: 'deleted_at', op: 'is', value: 'null' }],
-  });
-  return new Map(groups.filter((g) => g.key != null).map((g) => [String(g.key), Number(g.value ?? 0)]));
-}
-
 /** Files a note under a subject, or under none. */
 export function fileNote(id: string, subjectId: string | null) {
   return updateNote(id, { subject_id: subjectId });
 }
 
 export async function getNote(id: string): Promise<Note> {
-  return toNote(await interlude.table('notes').get(id));
+  try {
+    return toNote(await readTable('notes').get(id));
+  } catch (err) {
+    // Offline and never opened here: the saved list of notes has it.
+    if (isNetworkError(err)) {
+      const n = (await listNotes().catch(() => [])).find((x) => x.id === id);
+      if (n) return n;
+    }
+    throw err;
+  }
 }
 
 /** Makes a note. Interlude stores no empty-string column default, so every
@@ -188,7 +188,7 @@ const toPage = (r: Row): Page => ({
 });
 
 export async function listPages(noteId: string): Promise<Page[]> {
-  const rows = await interlude.table('note_pages').list({
+  const rows = await readTable('note_pages').list({
     filters: [{ column: 'note_id', op: 'eq', value: noteId }],
     orderBy: 'position',
     order: 'ASC',
@@ -235,7 +235,7 @@ export type Message = {
 
 /** The chat about one note, one resource (sourceId), or across everything (both null). */
 export async function listMessages(noteId: string | null, sourceId: string | null = null): Promise<Message[]> {
-  const rows = await interlude.table('messages').list({
+  const rows = await readTable('messages').list({
     filters: noteId
       ? [{ column: 'note_id', op: 'eq', value: noteId }]
       : sourceId

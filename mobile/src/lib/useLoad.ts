@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 
 import { message } from './errors';
+import { onReconnect } from './offline';
 
 type Loaded<T> = {
   data: T | undefined;
@@ -56,6 +57,9 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], opts: { once
   useEffect(() => {
     if (once) fetchNow(false);
   }, [fetchNow, once]);
+  // What was shown from the saved copy is refreshed once the network is back.
+  // Editors (once) own their data while open, so they are left alone.
+  useEffect(() => (once ? undefined : onReconnect(() => fetchNow(false))), [fetchNow, once]);
 
   return { data, error, loading: data === undefined && error === null, refreshing, refresh: () => fetchNow(true) };
 }

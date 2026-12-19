@@ -8,6 +8,10 @@ import type { Row } from 'interlude-sdk';
 import { api } from '../api';
 import { subjectColors } from '../ui/theme';
 import { interlude } from './interlude';
+import { readTable } from './offline';
+import { forgetPdf } from './pdfFiles';
+import { deleteQuizzes } from './quizzes';
+import { listSources } from './sources';
 
 export type Subject = { id: string; name: string; color: string; position: number };
 
@@ -22,12 +26,12 @@ const toSubject = (r: Row): Subject => ({
 
 /** The learner's subjects, in desk order. */
 export async function listSubjects(): Promise<Subject[]> {
-  const rows = await interlude.table('subjects').list({ orderBy: 'position', order: 'ASC', limit: 200 });
+  const rows = await readTable('subjects').list({ orderBy: 'position', order: 'ASC', limit: 200 });
   return rows.map(toSubject);
 }
 
 export async function getSubject(id: string): Promise<Subject> {
-  return toSubject(await interlude.table('subjects').get(id));
+  return toSubject(await readTable('subjects').get(id));
 }
 
 /** Makes a subject at the end of the desk. */
@@ -48,11 +52,14 @@ export async function updateSubject(id: string, fields: { name?: string; color?:
  * gone.
  */
 export async function deleteSubject(id: string): Promise<void> {
+  const resources = await listSources(id).catch(() => []);
   await api.study.ClearSubjectSources(id);
+  resources.forEach((r) => forgetPdf(r.id));
   for (const table of ['notes', 'decks'] as const) {
-    const rows = await interlude.table(table).list({ filters: [{ column: 'subject_id', op: 'eq', value: id }], limit: 1000 });
+    const rows = await readTable(table).list({ filters: [{ column: 'subject_id', op: 'eq', value: id }], limit: 1000 });
     for (const r of rows) await interlude.table(table).update(str(r.id), { subject_id: null });
   }
+  await deleteQuizzes(id);
   await interlude.table('subjects').delete(id);
 }
 

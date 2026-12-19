@@ -8,12 +8,13 @@ import { dueByDeck, listDecks } from '../../lib/data';
 import { message } from '../../lib/errors';
 import { listNotes, NoteKind } from '../../lib/notes';
 import { deleteSource, listSources, Source, sourceSize } from '../../lib/sources';
+import { finishedQuizzes, makeQuiz } from '../../lib/quizzes';
 import { getSubject } from '../../lib/subjects';
 import { useLoad } from '../../lib/useLoad';
 import { importDocument, startNote } from '../../notes/actions';
 import { BookCover } from '../../ui/BookCover';
 import { IconButton } from '../../ui/Buttons';
-import { Eyebrow, List } from '../../ui/Desk';
+import { Eyebrow, List, shortDate } from '../../ui/Desk';
 import { CaptureTile, NoteRow } from '../../ui/Rows';
 import { Screen, TopBar } from '../../ui/Screen';
 import { Muted } from '../../ui/Text';
@@ -39,6 +40,35 @@ export default function SubjectScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error, refreshing, refresh } = useLoad(() => load(id), [id]);
   const [starting, setStarting] = useState<NoteKind | null>(null);
+  const pastQuizzes = useLoad(() => finishedQuizzes(id), [id]);
+  const [quizzing, setQuizzing] = useState(false);
+
+  // Quiz yourself: pick how many questions, and the AI writes them from the
+  // subject's notes and resources.
+  const quiz = async (n: 5 | 10 | 20) => {
+    setQuizzing(true);
+    try {
+      const made = await makeQuiz(id, n);
+      router.push({ pathname: '/subject-quiz/[id]', params: { id: made } });
+    } catch (err) {
+      Alert.alert('Couldn’t make a quiz', message(err));
+    } finally {
+      setQuizzing(false);
+    }
+  };
+  const askQuiz = () => {
+    const last = pastQuizzes.data?.[0];
+    Alert.alert(
+      'Quiz yourself',
+      `How many questions? They come from your notes and resources here.${last ? ` Last time you got ${last.score ?? 0} of ${last.total} (${shortDate(last.finishedAt ?? last.createdAt)}).` : ''}`,
+      [
+        { text: '5 questions', onPress: () => quiz(5) },
+        { text: '10 questions', onPress: () => quiz(10) },
+        { text: '20 questions', onPress: () => quiz(20) },
+        { text: 'Cancel', style: 'cancel' },
+      ],
+    );
+  };
 
   const start = async (kind: NoteKind) => {
     setStarting(kind);
@@ -112,12 +142,13 @@ export default function SubjectScreen() {
         </View>
       </View>
 
-      <Eyebrow title="Add to this subject" />
+      <Eyebrow title="Add or practise" />
       <View style={styles.quickRow}>
         <CaptureTile icon="type" label="Type" busy={starting === 'typed'} color={t.navy} onPress={() => start('typed')} />
         <CaptureTile icon="pen-tool" label="Write" busy={starting === 'handwritten'} color={t.coral} onPress={() => start('handwritten')} />
         <CaptureTile icon="mic" label="Record" color={t.leaf} onPress={() => start('lecture')} />
         <CaptureTile icon="file-text" label="Import" color={t.sun} onPress={() => importDocument(id)} />
+        <CaptureTile icon="help-circle" label="Quiz" color={t.sky} busy={quizzing} onPress={askQuiz} a11yLabel="Quiz yourself on this subject" />
       </View>
 
       <Eyebrow title="Notes" />

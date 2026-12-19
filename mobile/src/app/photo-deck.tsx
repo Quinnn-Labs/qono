@@ -13,6 +13,7 @@ import { Field } from '../ui/Field';
 import { Screen, TopBar } from '../ui/Screen';
 import { Body, Muted, Title } from '../ui/Text';
 import { font, useTheme } from '../ui/theme';
+import { getAllowance } from '../lib/allowance';
 
 // Long edge of an uploaded page photo: sharp enough to read, well under the
 // 5 MB limit.
@@ -23,7 +24,7 @@ type Photo = { uri: string; width: number; height: number };
 /** Photograph a page from a book or worksheet and get flashcards from it. */
 export default function PhotoDeck() {
   const t = useTheme();
-  const allowance = useLoad(() => api.study.GetAllowance(), []);
+  const allowance = useLoad(() => getAllowance(), []);
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [subject, setSubject] = useState('');
   const [stage, setStage] = useState<string | null>(null);

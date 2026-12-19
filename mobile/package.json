@@ -11,6 +11,7 @@
     "@expo-google-fonts/nunito": "^0.4.2",
     "@expo-google-fonts/roboto": "^0.4.3",
     "@expo/vector-icons": "^15.0.2",
+    "@react-native-community/netinfo": "12.0.1",
     "@react-native-google-signin/google-signin": "^17.0.0",
     "@shopify/react-native-skia": "2.14.0",
     "expo": "~58.1.3",
@@ -21,6 +22,7 @@
     "expo-crypto": "~58.0.9",
     "expo-device": "~58.0.5",
     "expo-document-picker": "~58.0.5",
+    "expo-file-system": "~58.0.18",
     "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
     "expo-image-manipulator": "~58.0.16",
@@ -32,9 +34,12 @@
     "expo-router": "~58.1.0",
     "expo-secure-store": "~58.0.4",
     "expo-splash-screen": "~58.0.15",
+    "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.5",
     "expo-web-browser": "~58.1.0",
     "interlude-sdk": "^0.15.0",
+    "katex": "^0.16.47",
+    "pdfjs-dist": "3.11.174",
     "perfect-freehand": "^1.2.3",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -46,9 +51,11 @@
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
     "react-native-web": "^0.21.4",
+    "react-native-webview": "14.0.1",
     "react-native-worklets": "0.13.3"
   },
   "devDependencies": {
+    "@types/katex": "^0.16.8",
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
@@ -65,7 +72,8 @@
     "smoke": "node --env-file=.env.local scripts/smoke.mjs",
     "smoke:notes": "node --env-file=.env.local scripts/smoke-notes.mjs",
     "postinstall": "patch-package",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "gen:reader": "node scripts/vendor-reader.mjs"
   },
   "private": true
 }

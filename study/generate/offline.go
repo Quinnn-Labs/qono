@@ -86,6 +86,23 @@ func (Offline) Deck(_ context.Context, notes Notes) (*Deck, error) {
 	return Normalize(d)
 }
 
+// Quiz implements Generator: the "which term matches" questions a deck gets,
+// from the notes and references together. It needs at least four
+// definitions in the material, and makes at most MaxQuestions.
+func (o Offline) Quiz(ctx context.Context, subject, notes string, refs []Source, n int) ([]Question, error) {
+	var b strings.Builder
+	b.WriteString(notes)
+	for _, r := range refs {
+		b.WriteString("\n")
+		b.WriteString(r.Text)
+	}
+	d, err := o.Deck(ctx, Notes{Text: b.String(), Subject: subject})
+	if err != nil {
+		return nil, ErrNothingToStudy
+	}
+	return NormalizeQuiz(d.Questions, n)
+}
+
 // Explain implements Generator.
 func (Offline) Explain(context.Context, Explanation) (string, error) {
 	return "", ErrUnavailable

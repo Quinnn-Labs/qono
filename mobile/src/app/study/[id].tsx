@@ -13,6 +13,7 @@ import { Markdown } from '../../ui/Markdown';
 import { Screen, TopBar } from '../../ui/Screen';
 import { Display, Muted, Title } from '../../ui/Text';
 import { font, useTheme } from '../../ui/theme';
+import { getAllowance } from '../../lib/allowance';
 
 type Grade = 'again' | 'hard' | 'good' | 'easy';
 const grades: { grade: Grade; label: string }[] = [
@@ -25,7 +26,7 @@ const grades: { grade: Grade; label: string }[] = [
 /** id is a deck ID, "due" for every due card across decks, or
  * "subject:<id>" for the due cards in one subject's decks. */
 async function load(id: string) {
-  const [decks, allowance] = await Promise.all([listDecks(), api.study.GetAllowance()]);
+  const [decks, allowance] = await Promise.all([listDecks(), getAllowance()]);
   const titles = new Map(decks.map((d) => [d.id, d.title]));
   if (id === 'due') return { cards: await dueCards(), practice: false, titles, ai: allowance.ai };
   if (id.startsWith('subject:')) {

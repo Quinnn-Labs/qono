@@ -220,11 +220,10 @@ func (o *Owner) SetText(ctx context.Context, noteID, text, by string) error {
 	return err
 }
 
-// LogGeneration records an AI generation for the owner, as
-// Learner.LogGeneration does.
-func (o *Owner) LogGeneration(ctx context.Context, kind string) error {
-	_, err := o.s.server.Table(GenerationsTable).Insert(ctx, interlude.Row{"owner_id": o.ID, "kind": kind})
-	return err
+// ClaimGeneration records an AI generation for the owner, as
+// Learner.ClaimGeneration does.
+func (o *Owner) ClaimGeneration(ctx context.Context, kind, day string, n int) (bool, error) {
+	return claim(ctx, o.s.server.Table(GenerationsTable), o.ID, kind, day, n)
 }
 
 // GenerationsSince counts the owner's generations of a kind at or after t.

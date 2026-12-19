@@ -180,6 +180,30 @@ type NoteText struct {
 }
 
 // StudyGuide is a note's study guide, in Markdown.
+// QuizParams asks for a quiz on a subject.
+type QuizParams struct {
+	// Questions is how many: 5, 10 or 20.
+	Questions int `json:"questions"`
+}
+
+// Validate runs before MakeQuiz.
+func (p *QuizParams) Validate() error {
+	switch p.Questions {
+	case 5, 10, 20:
+		return nil
+	}
+	return invalid("a quiz has 5, 10 or 20 questions")
+}
+
+// MadeQuiz is a new quiz, stored and ready to take.
+type MadeQuiz struct {
+	ID string `json:"id"`
+	// Questions is how many it has: fewer than asked when the material
+	// holds less.
+	Questions int    `json:"questions"`
+	By        string `json:"by"`
+}
+
 type StudyGuide struct {
 	Guide string `json:"guide"`
 	By    string `json:"by"`

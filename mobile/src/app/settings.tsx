@@ -3,7 +3,6 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 
-import { api } from '../api';
 import { SOURCE_URL } from '../lib/config';
 import { clearKeys, KeySettings, loadKeys, onKeysChange, Provider, providers } from '../lib/keys';
 import { useSession } from '../lib/session';
@@ -11,6 +10,8 @@ import { signOutEverywhere } from '../lib/social';
 import { useLoad } from '../lib/useLoad';
 import { clearAvatar, useAvatar } from '../lib/avatar';
 import { checkIn, checkOut, listDevices } from '../lib/devices';
+import { clearCopies } from '../lib/offline';
+import { clearPdfs } from '../lib/pdfFiles';
 import { Avatar } from '../ui/Avatar';
 import { IconName } from '../ui/Buttons';
 import { Eyebrow, HeroCard } from '../ui/Desk';
@@ -18,11 +19,12 @@ import { ProviderLogo } from '../ui/ProviderLogo';
 import { Screen, TopBar } from '../ui/Screen';
 import { Title } from '../ui/Text';
 import { font, lift, tint, useTheme } from '../ui/theme';
+import { getAllowance } from '../lib/allowance';
 
 export default function Settings() {
   const t = useTheme();
   const { user } = useSession();
-  const allowance = useLoad(() => api.study.GetAllowance(), []);
+  const allowance = useLoad(() => getAllowance(), []);
   const devices = useLoad(() => checkIn().then(listDevices), []);
   const [keys, setKeys] = useState<KeySettings | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,6 +53,8 @@ export default function Settings() {
           await checkOut();
           await clearKeys();
           await clearAvatar();
+          await clearCopies();
+          clearPdfs();
           await signOutEverywhere();
         }}
         disabled={busy}

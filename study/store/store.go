@@ -80,15 +80,34 @@ const (
 	GenerateExplain     = "explain"
 	GenerateGuide       = "guide"
 	GenerateAsk         = "ask"
+	GenerateQuiz        = "quiz"
 	GenerateHandwriting = "handwriting"
 	GenerateTranscribe  = "transcribe"
 )
 
-// LogGeneration records that the learner asked for an AI generation. It is
-// written before the generation runs, so a request that fails still counts.
-func (l *Learner) LogGeneration(ctx context.Context, kind string) error {
-	_, err := l.as.Table(GenerationsTable).Insert(ctx, interlude.Row{"owner_id": l.ID, "kind": kind})
-	return err
+// ClaimGeneration records that the learner asked for an AI generation,
+// taking slot n of the kind's allowance for day (as 2006-01-02, UTC). It
+// reports false when another request already took that slot. It is written
+// before the generation runs, so a request that fails still counts. It is
+// written with the API key, as learners cannot insert generations (see the
+// table's access rules), always with the learner as owner.
+func (l *Learner) ClaimGeneration(ctx context.Context, kind, day string, n int) (bool, error) {
+	return claim(ctx, l.s.server.Table(GenerationsTable), l.ID, kind, day, n)
+}
+
+// claim inserts a generation in its slot, reporting false if the slot is
+// taken: the slot column is unique, so Interlude refuses a second row in it.
+func claim(ctx context.Context, t *interlude.Table, ownerID, kind, day string, n int) (bool, error) {
+	_, err := t.Insert(ctx, interlude.Row{
+		"owner_id": ownerID,
+		"kind":     kind,
+		"slot":     fmt.Sprintf("%s/%s/%s/%d", ownerID, kind, day, n),
+	})
+	var ie *interlude.Error
+	if errors.As(err, &ie) && ie.StatusCode == http.StatusConflict {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // GenerationsSince counts the learner's generations of a kind at or after t.

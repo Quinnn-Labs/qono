@@ -10,7 +10,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { checkIn } from '../lib/devices';
+import { warmUp } from '../lib/offline/warm';
 import { SessionProvider, useSession } from '../lib/session';
+import { OfflineBanner } from '../ui/OfflineBanner';
 import { PopupHost } from '../ui/Popup';
 import { dark, useTheme } from '../ui/theme';
 
@@ -34,6 +36,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <SessionProvider>{fontsLoaded && <Routes />}</SessionProvider>
+        {fontsLoaded && <OfflineBanner />}
         {fontsLoaded && <PopupHost />}
       </SafeAreaProvider>
     </GestureHandlerRootView>
@@ -48,14 +51,19 @@ function Routes() {
     if (!loading) SplashScreen.hideAsync().catch(() => {});
   }, [loading]);
 
-  // Keep this device on the learner's list of devices: on sign-in, and each
-  // time the app comes back to the front.
+  // Keep this device on the learner's list of devices, and save their data
+  // for reading offline: on sign-in, and each time the app comes back to the
+  // front.
   const userId = user?.id;
   useEffect(() => {
     if (!userId) return;
     checkIn();
+    warmUp();
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') checkIn();
+      if (state === 'active') {
+        checkIn();
+        warmUp();
+      }
     });
     return () => sub.remove();
   }, [userId]);
@@ -86,12 +94,12 @@ function Routes() {
           <Stack.Screen name="settings" />
           <Stack.Screen name="avatar" options={{ presentation: 'modal' }} />
           <Stack.Screen name="devices" />
-          <Stack.Screen name="resource-ask/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="keys" />
           <Stack.Screen name="bin" />
           <Stack.Screen name="deck/[id]" />
           <Stack.Screen name="study/[id]" options={{ gestureEnabled: false }} />
           <Stack.Screen name="quiz/[id]" />
+          <Stack.Screen name="subject-quiz/[id]" options={{ gestureEnabled: false }} />
           <Stack.Screen name="photo-deck" options={{ presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>

@@ -9,6 +9,8 @@ import type { Row } from 'interlude-sdk';
 
 import { api } from '../api';
 import { interlude } from './interlude';
+import { readTable } from './offline';
+import { forgetPdf } from './pdfFiles';
 
 export type SourceKind = 'pdf' | 'slides';
 
@@ -44,14 +46,14 @@ const toSource = (r: Row): Source => ({
 });
 
 export async function getSource(id: string): Promise<Source> {
-  return toSource(await interlude.table('sources').get(id));
+  return toSource(await readTable('sources').get(id));
 }
 
 /** A textbook's text, in order: what its text view shows. */
 export async function listPassages(sourceId: string): Promise<Passage[]> {
   const out: Passage[] = [];
   for (let offset = 0; ; offset += 1000) {
-    const { rows, hasMore } = await interlude.table('source_passages').page({
+    const { rows, hasMore } = await readTable('source_passages').page({
       filters: [{ column: 'source_id', op: 'eq', value: sourceId }],
       orderBy: 'position',
       order: 'ASC',
@@ -95,7 +97,7 @@ export function coverUrl(s: Source): Promise<string | null> {
 
 /** A subject's documents, newest first. Half-imported ones are left out. */
 export async function listSources(subjectId: string): Promise<Source[]> {
-  const rows = await interlude.table('sources').list({
+  const rows = await readTable('sources').list({
     filters: [
       { column: 'subject_id', op: 'eq', value: subjectId },
       { column: 'ready', op: 'eq', value: true },
@@ -109,6 +111,7 @@ export async function listSources(subjectId: string): Promise<Source[]> {
 
 export async function deleteSource(id: string): Promise<void> {
   await api.study.DeleteSource(id);
+  forgetPdf(id);
 }
 
 /** "12 pages" or "1 slide". */

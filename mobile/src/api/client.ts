@@ -364,6 +364,20 @@ export namespace study {
     }
 
     /**
+     * MadeQuiz is a new quiz, stored and ready to take.
+     */
+    export interface MadeQuiz {
+        id: string
+        /**
+         * Questions is how many it has: fewer than asked when the material
+         * holds less.
+         */
+        questions: number
+
+        by: string
+    }
+
+    /**
      * NoteText is a note's words after transcription.
      */
     export interface NoteText {
@@ -380,6 +394,17 @@ export namespace study {
     export interface PageImage {
         data: string
         "media_type": string
+    }
+
+    /**
+     * StudyGuide is a note's study guide, in Markdown.
+     * QuizParams asks for a quiz on a subject.
+     */
+    export interface QuizParams {
+        /**
+         * Questions is how many: 5, 10 or 20.
+         */
+        questions: number
     }
 
     /**
@@ -400,9 +425,6 @@ export namespace study {
         grade: string
     }
 
-    /**
-     * StudyGuide is a note's study guide, in Markdown.
-     */
     export interface StudyGuide {
         guide: string
         by: string
@@ -424,6 +446,7 @@ export namespace study {
             this.GetAllowance = this.GetAllowance.bind(this)
             this.ImportDocument = this.ImportDocument.bind(this)
             this.InterludeHook = this.InterludeHook.bind(this)
+            this.MakeQuiz = this.MakeQuiz.bind(this)
             this.ReadHandwriting = this.ReadHandwriting.bind(this)
             this.ReviewCard = this.ReviewCard.bind(this)
             this.SourceCover = this.SourceCover.bind(this)
@@ -537,6 +560,16 @@ export namespace study {
          */
         public async InterludeHook(method: "POST", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
             return this.baseClient.callAPI(method, `/hooks/interlude`, body, options)
+        }
+
+        /**
+         * MakeQuiz writes a multiple-choice quiz on a subject, from its notes and
+         * resources, and stores it for the learner to take.
+         */
+        public async MakeQuiz(id: string, params: QuizParams): Promise<MadeQuiz> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/subjects/${encodeURIComponent(id)}/quiz`, JSON.stringify(params))
+            return await resp.json() as MadeQuiz
         }
 
         /**

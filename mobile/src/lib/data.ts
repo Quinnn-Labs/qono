@@ -6,6 +6,7 @@
 import type { Row } from 'interlude-sdk';
 
 import { interlude } from './interlude';
+import { isNetworkError, readTable } from './offline';
 
 export type Deck = {
   id: string;
@@ -81,7 +82,7 @@ const toQuestion = (r: Row): Question => ({
 
 /** The learner's finished decks, newest first. */
 export async function listDecks(): Promise<Deck[]> {
-  const rows = await interlude.table('decks').list({
+  const rows = await readTable('decks').list({
     filters: [{ column: 'status', op: 'eq', value: 'ready' }],
     orderBy: 'created_at',
     order: 'DESC',
@@ -91,7 +92,7 @@ export async function listDecks(): Promise<Deck[]> {
 }
 
 export async function getDeck(id: string): Promise<Deck> {
-  return toDeck(await interlude.table('decks').get(id));
+  return toDeck(await readTable('decks').get(id));
 }
 
 export async function renameDeck(id: string, title: string): Promise<Deck> {
@@ -100,24 +101,32 @@ export async function renameDeck(id: string, title: string): Promise<Deck> {
 
 /** Every one of the learner's cards, for search. */
 export async function allCards(): Promise<Card[]> {
-  const rows = await interlude.table('cards').list({ orderBy: 'created_at', order: 'DESC', limit: 1000 });
+  const rows = await readTable('cards').list({ orderBy: 'created_at', order: 'DESC', limit: 1000 });
   return rows.map(toCard);
 }
 
 /** A deck's cards in order. */
 export async function deckCards(deckId: string): Promise<Card[]> {
-  const rows = await interlude.table('cards').list({
-    filters: [{ column: 'deck_id', op: 'eq', value: deckId }],
-    orderBy: 'position',
-    order: 'ASC',
-    limit: 100,
-  });
-  return rows.map(toCard);
+  try {
+    const rows = await readTable('cards').list({
+      filters: [{ column: 'deck_id', op: 'eq', value: deckId }],
+      orderBy: 'position',
+      order: 'ASC',
+      limit: 100,
+    });
+    return rows.map(toCard);
+  } catch (err) {
+    // Offline and never opened here: the saved copy of every card has them.
+    if (!isNetworkError(err)) throw err;
+    const all = await allCards().catch(() => null);
+    if (!all) throw err;
+    return all.filter((c) => c.deckId === deckId).sort((a, b) => a.position - b.position);
+  }
 }
 
 /** Cards due now, most overdue first: across every deck, or in one. */
 export async function dueCards(deckId?: string): Promise<Card[]> {
-  const rows = await interlude.table('cards').list({
+  const rows = await readTable('cards').list({
     filters: [
       { column: 'due_at', op: 'lte', value: new Date().toISOString() },
       ...(deckId ? [{ column: 'deck_id', op: 'eq' as const, value: deckId }] : []),
@@ -125,22 +134,22 @@ export async function dueCards(deckId?: string): Promise<Card[]> {
     orderBy: 'due_at',
     order: 'ASC',
     limit: 200,
-  });
+  }, `due:${deckId ?? 'all'}`);
   return rows.map(toCard);
 }
 
 /** How many cards are due now in each deck, by deck ID. */
 export async function dueByDeck(): Promise<Map<string, number>> {
-  const { groups } = await interlude.table('cards').summarize({
+  const { groups } = await readTable('cards').summarize({
     measure: 'count',
     groupBy: 'deck_id',
     filters: [{ column: 'due_at', op: 'lte', value: new Date().toISOString() }],
-  });
+  }, 'due-by-deck');
   return new Map(groups.map((g) => [String(g.key), Number(g.value ?? 0)]));
 }
 
 export async function deckQuestions(deckId: string): Promise<Question[]> {
-  const rows = await interlude.table('questions').list({
+  const rows = await readTable('questions').list({
     filters: [{ column: 'deck_id', op: 'eq', value: deckId }],
     orderBy: 'position',
     order: 'ASC',
@@ -160,12 +169,12 @@ export type Progress = {
 export async function progress(now = new Date()): Promise<Progress> {
   const since = new Date(now);
   since.setDate(since.getDate() - 60);
-  const rows = await interlude.table('reviews').list({
+  const rows = await readTable('reviews').list({
     filters: [{ column: 'created_at', op: 'gte', value: since.toISOString() }],
     orderBy: 'created_at',
     order: 'DESC',
     limit: 1000,
-  });
+  }, 'last-60-days');
   const days = new Set(rows.map((r) => localDay(new Date(str(r.created_at)))));
   const today = localDay(now);
   const reviewedToday = rows.filter((r) => localDay(new Date(str(r.created_at))) === today).length;

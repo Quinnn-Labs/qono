@@ -6,12 +6,13 @@
 import type { Row } from 'interlude-sdk';
 
 import { interlude } from './interlude';
+import { readTable } from './offline';
 
 const TABLE = 'preferences';
 
 /** The learner's preferences, or null before anything was saved. */
 export async function getPrefs(): Promise<Row | null> {
-  const [row] = await interlude.table(TABLE).list({ limit: 1 });
+  const [row] = await readTable(TABLE).list({ limit: 1 });
   return row ?? null;
 }
 

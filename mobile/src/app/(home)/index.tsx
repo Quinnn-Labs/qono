@@ -6,7 +6,7 @@ import { Feather } from '@expo/vector-icons';
 import { dueByDeck, listDecks, progress } from '../../lib/data';
 import { message } from '../../lib/errors';
 import { getGoal } from '../../lib/goal';
-import { Note, NoteKind, notesPerSubject, recentNotes } from '../../lib/notes';
+import { Note, NoteKind, recentNotes } from '../../lib/notes';
 import { useAvatar } from '../../lib/avatar';
 import { useSession } from '../../lib/session';
 import { listSubjects } from '../../lib/subjects';
@@ -31,12 +31,11 @@ const places: NavItem[] = [
 const RECENT = 5;
 
 async function load() {
-  // Only what the desk shows: counts come from the server, and just the
-  // newest notes are fetched, not every note with its whole text.
-  const [subjects, notes, perSubject, decks, due, prog, goal] = await Promise.all([
+  // Only what the desk shows: just the newest notes, not every note with
+  // its whole text.
+  const [subjects, notes, decks, due, prog, goal] = await Promise.all([
     listSubjects(),
     recentNotes(RECENT + 1),
-    notesPerSubject(),
     listDecks(),
     dueByDeck(),
     progress(),
@@ -44,7 +43,7 @@ async function load() {
   ]);
   const ready = new Set(decks.map((d) => d.id));
   const dueTotal = [...due].reduce((n, [deck, count]) => n + (ready.has(deck) ? count : 0), 0);
-  return { subjects, notes, prog, goal, dueTotal, perSubject };
+  return { subjects, notes, prog, goal, dueTotal };
 }
 
 /** The desk: today's goal and streak, subjects as notebooks, recent notes. */
@@ -139,7 +138,6 @@ export default function DeskScreen() {
                   key={s.id}
                   name={s.name}
                   color={s.color}
-                  count={countLabel(data.perSubject.get(s.id) ?? 0)}
                   onPress={() => router.push({ pathname: '/subject/[id]', params: { id: s.id } })}
                 />
               ))}
@@ -236,10 +234,6 @@ function TodayCard({
 function greeting(): string {
   const h = new Date().getHours();
   return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-}
-
-function countLabel(n: number): string {
-  return n === 1 ? '1 note' : `${n} notes`;
 }
 
 const styles = StyleSheet.create({

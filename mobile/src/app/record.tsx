@@ -25,6 +25,7 @@ import { font, lift, tint, useTheme } from '../ui/theme';
 import { VoiceOrb } from '../ui/VoiceOrb';
 import { clock } from '../notes/LectureNote';
 import { Alert } from '../ui/Popup';
+import { getAllowance } from '../lib/allowance';
 
 // Speech needs little: mono AAC at 32 kbps keeps 90 minutes under the 25 MB
 // that hosted Whisper accepts in one request.
@@ -100,7 +101,7 @@ export default function Record() {
         ...(subject ? { subject_id: subject } : {}),
       });
 
-      const allowance = await api.study.GetAllowance().catch(() => null);
+      const allowance = await getAllowance().catch(() => null);
       if (allowance?.transcription) {
         setStage('Writing it out');
         await api.study.TranscribeLecture(note.id).catch(() => {

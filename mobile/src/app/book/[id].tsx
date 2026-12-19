@@ -6,12 +6,17 @@ import { Feather } from '@expo/vector-icons';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 
 import { message } from '../../lib/errors';
-import { fileUrl, getSource, listPassages, Passage, Source, sourceSize } from '../../lib/sources';
+import { localPdf } from '../../lib/pdfFiles';
+import { getSource, listPassages, Passage, Source, sourceSize } from '../../lib/sources';
 import { getSubject } from '../../lib/subjects';
 import { useLoad } from '../../lib/useLoad';
+import { AskWindow } from '../../notes/AskWindow';
 import { NotesWindow } from '../../notes/NotesWindow';
 import { IconButton } from '../../ui/Buttons';
 import { QonoMark } from '../../ui/Logo';
+import { blocks, withSymbols } from '../../ui/math';
+import { MathBlock } from '../../ui/MathBlock';
+import { MathPages } from '../../notes/MathPages';
 import { Screen, TopBar } from '../../ui/Screen';
 import { Muted } from '../../ui/Text';
 import { font, lift, tint, useTheme } from '../../ui/theme';
@@ -28,7 +33,7 @@ type View_ = 'pages' | 'text';
 
 async function load(id: string) {
   const source = await getSource(id);
-  const [subject, url] = await Promise.all([getSubject(source.subjectId), source.kind === 'pdf' && Pdf ? fileUrl(source) : null]);
+  const [subject, url] = await Promise.all([getSubject(source.subjectId), localPdf(source)]);
   return { source, subject, url };
 }
 
@@ -40,10 +45,12 @@ async function load(id: string) {
 export default function BookScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, page } = useLocalSearchParams<{ id: string; page?: string }>();
   const { data, error } = useLoad(() => load(id), [id], { once: true });
   const [view, setView] = useState<View_ | null>(null);
-  const [notesOpen, setNotesOpen] = useState(false);
+  // One window at a time floats over the resource: notes, or Ask.
+  const [panel, setPanel] = useState<'notes' | 'ask' | null>(null);
+  const passages = useLoad(() => listPassages(id), [id], { once: true });
 
   if (!data) {
     return (
@@ -54,7 +61,11 @@ export default function BookScreen() {
     );
   }
   const { source, subject, url } = data;
-  const canShowPages = !!url;
+  // A PDF that printed its formulas as LaTeX source would show them as code;
+  // its pages are drawn by MathPages instead, which typesets them in place.
+  const codeMaths = !!passages.data?.some((p) => blocks(p.text.split('\n')).some((b) => b.kind === 'math'));
+  // Pages need a viewer: the native one, or MathPages for a maths PDF.
+  const canShowPages = !!url && (!!Pdf || codeMaths);
   const shown: View_ = canShowPages ? (view ?? 'pages') : 'text';
 
   return (
@@ -86,14 +97,27 @@ export default function BookScreen() {
         )}
       </View>
 
-      {shown === 'pages' && url && Pdf ? <Pages id={source.id} url={url} /> : <TextView source={source} />}
+      {shown === 'pages' && url && !passages.data && !passages.error ? (
+        // Which viewer depends on the text, so wait for it rather than flash one.
+        <View style={styles.centered}>
+          <ActivityIndicator color={t.text} />
+        </View>
+      ) : shown === 'pages' && url && codeMaths ? (
+        <MathPages url={url} page={page ? Number(page) : undefined} />
+      ) : shown === 'pages' && url && Pdf ? (
+        <Pages id={source.id} url={url} />
+      ) : (
+        <TextView source={source} />
+      )}
 
-      {notesOpen ? (
-        <NotesWindow subjectId={source.subjectId} color={subject.color} onClose={() => setNotesOpen(false)} />
+      {panel === 'notes' ? (
+        <NotesWindow subjectId={source.subjectId} color={subject.color} onClose={() => setPanel(null)} />
+      ) : panel === 'ask' ? (
+        <AskWindow sourceId={source.id} kind={source.kind} onClose={() => setPanel(null)} />
       ) : (
         <View style={[styles.fabs, { bottom: insets.bottom + 20 }]}>
           <Pressable
-            onPress={() => router.push({ pathname: '/resource-ask/[id]', params: { id: source.id } })}
+            onPress={() => setPanel('ask')}
             accessibilityRole="button"
             accessibilityLabel="Ask Qono about this resource"
             style={({ pressed }) => [styles.fab, lift(t, 2), { backgroundColor: t.text, transform: [{ scale: pressed ? 0.95 : 1 }] }]}
@@ -102,7 +126,7 @@ export default function BookScreen() {
             <Text style={[styles.fabText, { color: t.bg }]}>Ask</Text>
           </Pressable>
           <Pressable
-            onPress={() => setNotesOpen(true)}
+            onPress={() => setPanel('notes')}
             accessibilityRole="button"
             accessibilityLabel="Open your notes beside this resource"
             style={({ pressed }) => [styles.fab, lift(t, 2), { backgroundColor: subject.color, transform: [{ scale: pressed ? 0.95 : 1 }] }]}
@@ -181,14 +205,16 @@ function PassageBlock({ passage, showPlace }: { passage: Passage; showPlace: boo
   return (
     <View style={{ gap: 10 }}>
       {showPlace && !!passage.place && <Text style={[styles.place, { color: t.muted }]}>{passage.place.toUpperCase()}</Text>}
-      {passage.text.split('\n').map((para, i) =>
-        para.startsWith('Speaker notes: ') ? (
+      {blocks(passage.text.split('\n')).map((b, i) =>
+        b.kind === 'math' ? (
+          <MathBlock key={i} tex={b.tex} />
+        ) : b.text.startsWith('Speaker notes: ') ? (
           <Text key={i} style={[styles.speaker, { color: t.muted, borderLeftColor: t.line }]}>
-            {para.slice('Speaker notes: '.length)}
+            {withSymbols(b.text.slice('Speaker notes: '.length))}
           </Text>
         ) : (
           <Text key={i} style={[styles.para, { color: t.text }]}>
-            {para}
+            {withSymbols(b.text)}
           </Text>
         ),
       )}

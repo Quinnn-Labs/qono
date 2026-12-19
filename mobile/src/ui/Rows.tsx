@@ -18,12 +18,15 @@ export function CaptureTile({
   color,
   busy,
   onPress,
+  a11yLabel,
 }: {
   icon: IconName;
   label: string;
   color: string;
   busy?: boolean;
   onPress: () => void;
+  /** Read by screen readers; "<label> a note" when not given. */
+  a11yLabel?: string;
 }) {
   const t = useTheme();
   return (
@@ -31,7 +34,7 @@ export function CaptureTile({
       onPress={onPress}
       disabled={busy}
       accessibilityRole="button"
-      accessibilityLabel={`${label} a note`}
+      accessibilityLabel={a11yLabel ?? `${label} a note`}
       style={({ pressed }) => [styles.capture, lift(t), { backgroundColor: t.surface, transform: [{ scale: pressed ? 0.96 : 1 }] }]}
     >
       <View style={[styles.captureIcon, { backgroundColor: color }]}>

@@ -17,6 +17,7 @@ var dailyLimits = map[string]int{
 	store.GenerateExplain:     100,
 	store.GenerateGuide:       30,
 	store.GenerateAsk:         200,
+	store.GenerateQuiz:        30,
 	store.GenerateHandwriting: 60,
 	store.GenerateTranscribe:  10,
 }
@@ -26,6 +27,7 @@ var limitMessages = map[string]string{
 	store.GenerateExplain:     "that's today's explanations done. Come back tomorrow",
 	store.GenerateGuide:       "that's today's study guides done. Come back tomorrow",
 	store.GenerateAsk:         "that's today's questions done. Come back tomorrow",
+	store.GenerateQuiz:        "that's today's quizzes done. Come back tomorrow",
 	store.GenerateHandwriting: "that's today's handwriting reads done. Come back tomorrow",
 	store.GenerateTranscribe:  "that's today's lecture transcriptions done. Come back tomorrow",
 }
@@ -34,28 +36,40 @@ var limitMessages = map[string]string{
 // counts it. It counts before the request runs, so a failed request still
 // counts: retrying cannot be used to get around the limit. Requests on the
 // learner's own key, or offline, are not limited.
+//
+// Each request claims one of the day's numbered slots, 1 to the limit, and
+// the generations table lets each slot be taken once. Requests that arrive
+// together and count the same number of rows each try the same slot first;
+// one gets it and the others move on to the next. Once every slot is
+// taken, the rest are refused, so the limit holds however many arrive at
+// once.
 func (s *Service) spend(ctx context.Context, l generations, b brain, kind string) error {
 	if b.own || b.offline() {
 		return nil
 	}
-	used, err := l.GenerationsSince(ctx, kind, startOfDay(time.Now()))
+	day := startOfDay(time.Now())
+	used, err := l.GenerationsSince(ctx, kind, day)
 	if err != nil {
 		return internal("counting today's requests", err)
 	}
-	if used >= dailyLimits[kind] {
-		return &errs.Error{Code: errs.ResourceExhausted, Message: limitMessages[kind]}
+	for n := used + 1; n <= dailyLimits[kind]; n++ {
+		ok, err := l.ClaimGeneration(ctx, kind, day.Format(time.DateOnly), n)
+		if err != nil {
+			return internal("counting the request", err)
+		}
+		if ok {
+			return nil
+		}
 	}
-	if err := l.LogGeneration(ctx, kind); err != nil {
-		return internal("counting the request", err)
-	}
-	return nil
+	return &errs.Error{Code: errs.ResourceExhausted, Message: limitMessages[kind]}
 }
 
-// generations counts and logs a learner's AI requests: a store.Learner when
-// they are signed in, a store.Owner when the server works for them unasked.
+// generations counts and claims a learner's AI requests: a store.Learner
+// when they are signed in, a store.Owner when the server works for them
+// unasked.
 type generations interface {
 	GenerationsSince(ctx context.Context, kind string, t time.Time) (int, error)
-	LogGeneration(ctx context.Context, kind string) error
+	ClaimGeneration(ctx context.Context, kind, day string, n int) (bool, error)
 }
 
 func startOfDay(t time.Time) time.Time {

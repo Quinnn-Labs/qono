@@ -32,6 +32,7 @@ const (
 	SubjectsTable    = "subjects"
 	PrefsTable       = "preferences"
 	DevicesTable     = "devices"
+	QuizzesTable     = "quizzes"
 	InkReadsTable    = "ink_reads"
 	SourcesTable     = "sources"
 	PassagesTable    = "source_passages"
@@ -100,6 +101,29 @@ var Schema = []TableSpec{
 			// avatar_seed is the DiceBear seed of the face the learner picked;
 			// null means the default face, seeded from their id.
 			{Name: "avatar_seed", Type: "text"},
+		},
+		Access: ownerOnly,
+	},
+	{
+		// quizzes are multiple-choice quizzes on a subject, written by the AI
+		// from its notes and resources. The app records the learner's answers
+		// and score when they finish one.
+		Name: QuizzesTable,
+		Columns: []interlude.Column{
+			{Name: "owner_id", Type: "uuid", NotNull: true},
+			{Name: "subject_id", Type: "uuid", NotNull: true},
+			// questions is a JSON array of {prompt, choices, answer_index,
+			// explanation}.
+			{Name: "questions", Type: "jsonb", NotNull: true},
+			// answers is the learner's choice for each question, in order;
+			// null until they finish.
+			{Name: "answers", Type: "jsonb"},
+			{Name: "score", Type: "integer"},
+			{Name: "total", Type: "integer", NotNull: true},
+			// made_by names what wrote it: a model ID, or "offline". ("by"
+			// alone is a reserved word in SQL.)
+			{Name: "made_by", Type: "text", NotNull: true, Default: ""},
+			{Name: "finished_at", Type: "timestamptz"},
 		},
 		Access: ownerOnly,
 	},
@@ -279,12 +303,20 @@ var Schema = []TableSpec{
 	},
 	{
 		// generations logs every AI request a learner makes, for the daily
-		// limit. Learners can neither change nor delete it, so deleting a
-		// deck does not hand its generation back.
+		// limit. Only the server writes it, with the API key: a learner who
+		// could insert rows could fill another learner's slots. Learners
+		// can read their own rows, and can neither change nor delete them,
+		// so deleting a deck does not hand its generation back.
 		Name: GenerationsTable,
 		Columns: []interlude.Column{
 			{Name: "owner_id", Type: "uuid", NotNull: true},
 			{Name: "kind", Type: "text", NotNull: true},
+			// slot is which of the day's allowed requests this row took:
+			// owner, kind, UTC day and a number from 1 up to the limit (see
+			// ClaimGeneration). Being unique, no two requests can take the
+			// same one, so however many arrive at once, no more than the
+			// limit get through. Null on rows from before slots.
+			{Name: "slot", Type: "text", Unique: true},
 			// file_id is the document itself, as the learner uploaded it.
 			{Name: "file_id", Type: "text"},
 			// cover_file_id is the cover it came with, as a JPEG the server
@@ -294,7 +326,7 @@ var Schema = []TableSpec{
 		Access: interlude.AccessRules{
 			OwnerColumn: "owner_id",
 			Select:      interlude.AccessOwner,
-			Insert:      interlude.AccessOwner,
+			Insert:      interlude.AccessNone,
 			Update:      interlude.AccessNone,
 			Delete:      interlude.AccessNone,
 		},

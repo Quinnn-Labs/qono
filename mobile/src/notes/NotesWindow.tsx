@@ -1,19 +1,15 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
 import { message } from '../lib/errors';
 import { createNote, getNote, listNotes, Note, noteDate } from '../lib/notes';
 import { useLoad } from '../lib/useLoad';
 import type { IconName } from '../ui/Buttons';
-import { font, lift, tint, useTheme } from '../ui/theme';
+import { font, tint, useTheme } from '../ui/theme';
+import { FloatingWindow, HeadKey } from './FloatingWindow';
 import { InkEditor } from './InkEditor';
 import { TypedEditor } from './TypedEditor';
-
-type Size = 'compact' | 'tall';
 
 /**
  * A floating window over a textbook, for the learner's notes in the same
@@ -23,40 +19,9 @@ type Size = 'compact' | 'tall';
  */
 export function NotesWindow({ subjectId, color, onClose }: { subjectId: string; color: string; onClose: () => void }) {
   const t = useTheme();
-  const insets = useSafeAreaInsets();
-  const screen = useWindowDimensions();
-  const [size, setSize] = useState<Size>('compact');
   const [noteId, setNoteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<'typed' | 'handwritten' | null>(null);
-
-  // On a phone the window spans the width; on a tablet it sits to one side.
-  const width = Math.min(screen.width - 24, 440);
-  const height = Math.round(Math.min(screen.height - insets.top - insets.bottom - 32, size === 'tall' ? screen.height * 0.78 : 380));
-
-  // Where the window sits, dragged by its header on the UI thread.
-  const x = useSharedValue(screen.width - width - 12);
-  const y = useSharedValue(screen.height - height - insets.bottom - 96);
-  const from = useSharedValue({ x: 0, y: 0 });
-  // Keep the header on screen, wherever it is let go.
-  const minX = 8;
-  const maxX = screen.width - width - 8;
-  const minY = insets.top + 8;
-  const maxY = screen.height - insets.bottom - 64;
-  const drag = Gesture.Pan()
-    .minDistance(4)
-    .onStart(() => {
-      from.value = { x: x.value, y: y.value };
-    })
-    .onUpdate((e) => {
-      x.value = from.value.x + e.translationX;
-      y.value = from.value.y + e.translationY;
-    })
-    .onEnd(() => {
-      x.value = withSpring(Math.max(minX, Math.min(maxX, x.value)), { damping: 18 });
-      y.value = withSpring(Math.max(minY, Math.min(maxY, y.value)), { damping: 18 });
-    });
-  const placed = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }] }));
 
   const notes = useLoad(async () => (await listNotes()).filter((n) => n.subjectId === subjectId && n.kind !== 'lecture'), [subjectId], {
     once: true,
@@ -81,40 +46,13 @@ export function NotesWindow({ subjectId, color, onClose }: { subjectId: string; 
     notes.refresh();
   };
 
-  const title = noteId ? open.data?.title || 'Untitled' : 'Your notes';
-
   return (
-    <Animated.View
-      style={[
-        styles.window,
-        lift(t, 2),
-        {
-          width,
-          height,
-          backgroundColor: t.bg,
-          borderColor: t.line,
-        },
-        placed,
-      ]}
+    <FloatingWindow
+      title={noteId ? open.data?.title || 'Untitled' : 'Your notes'}
+      leading={noteId ? <HeadKey icon="chevron-left" label="All notes" onPress={back} /> : <View style={[styles.dot, { backgroundColor: color }]} />}
+      closeLabel="Close notes"
+      onClose={onClose}
     >
-      <GestureDetector gesture={drag}>
-        <View style={[styles.head, { backgroundColor: t.surface, borderBottomColor: t.line }]}>
-          <View style={[styles.grip, { backgroundColor: t.faint }]} />
-          <View style={styles.headRow}>
-            {noteId ? <HeadKey icon="chevron-left" label="All notes" onPress={back} /> : <View style={[styles.dot, { backgroundColor: color }]} />}
-            <Text style={[styles.headTitle, { color: t.text }]} numberOfLines={1}>
-              {title}
-            </Text>
-            <HeadKey
-              icon={size === 'compact' ? 'maximize-2' : 'minimize-2'}
-              label={size === 'compact' ? 'Make the window taller' : 'Make the window smaller'}
-              onPress={() => setSize((s) => (s === 'compact' ? 'tall' : 'compact'))}
-            />
-            <HeadKey icon="x" label="Close notes" onPress={onClose} />
-          </View>
-        </View>
-      </GestureDetector>
-
       {noteId ? (
         open.data ? (
           <View style={{ flex: 1 }}>
@@ -142,22 +80,7 @@ export function NotesWindow({ subjectId, color, onClose }: { subjectId: string; 
           ))}
         </ScrollView>
       )}
-    </Animated.View>
-  );
-}
-
-function HeadKey({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
-  const t = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={8}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [styles.headKey, { backgroundColor: pressed ? t.surfaceStrong : 'transparent' }]}
-    >
-      <Feather name={icon} size={18} color={t.text} />
-    </Pressable>
+    </FloatingWindow>
   );
 }
 
@@ -219,37 +142,6 @@ function Centered({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  window: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    borderRadius: 22,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  head: {
-    paddingTop: 6,
-    paddingBottom: 8,
-    paddingHorizontal: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  grip: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    marginBottom: 6,
-    opacity: 0.6,
-  },
-  headRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  headTitle: { flex: 1, fontFamily: font.uiBold, fontSize: 15, marginLeft: 4 },
-  headKey: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   dot: {
     width: 10,
     height: 10,

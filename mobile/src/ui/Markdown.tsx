@@ -1,17 +1,24 @@
 import { Fragment, ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { blocks, withSymbols } from './math';
+import { MathBlock } from './MathBlock';
 import { font, useTheme } from './theme';
 
 // Just enough Markdown for study guides and answers: headings, bullet and
-// numbered lists, quotes, **bold**, *italic*, `code` and [n] citations.
+// numbered lists, quotes, **bold**, *italic*, `code` and [n] citations, and
+// maths: formulas on their own line typeset, small ones in a sentence written
+// with symbols.
 
 export function Markdown({ text, onCite }: { text: string; onCite?: (n: number) => void }) {
   const t = useTheme();
-  const lines = text.replace(/\r/g, '').split('\n');
   const out: ReactNode[] = [];
-  lines.forEach((raw, i) => {
-    const line = raw.trimEnd();
+  blocks(text.replace(/\r/g, '').split('\n')).forEach((block, i) => {
+    if (block.kind === 'math') {
+      out.push(<MathBlock key={i} tex={block.tex} />);
+      return;
+    }
+    const line = block.text.trimEnd();
     if (!line.trim()) return;
     let m: RegExpMatchArray | null;
     if ((m = line.match(/^(#{1,3})\s+(.*)/))) {
@@ -55,7 +62,7 @@ export function Markdown({ text, onCite }: { text: string; onCite?: (n: number) 
 const token = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[\d{1,2}\])/g;
 
 function inline(s: string, t: ReturnType<typeof useTheme>, onCite?: (n: number) => void): ReactNode {
-  return s.split(token).map((part, i) => {
+  return withSymbols(s).split(token).map((part, i) => {
     if (!part) return null;
     if (part.startsWith('**')) return <Text key={i} style={{ fontFamily: font.uiBold }}>{part.slice(2, -2)}</Text>;
     if (/^\[\d{1,2}\]$/.test(part)) {

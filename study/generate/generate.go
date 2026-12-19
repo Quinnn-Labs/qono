@@ -23,6 +23,8 @@ const (
 	MinCards     = 1
 	MaxCards     = 30
 	MaxQuestions = 10
+	// MaxQuizQuestions bounds a quiz on a whole subject.
+	MaxQuizQuestions = 20
 	maxTitle     = 80
 	maxSubject   = 40
 	maxSummary   = 1200
@@ -118,6 +120,27 @@ type Generator interface {
 	Ask(ctx context.Context, question string, sources []Source) (*Answer, error)
 	// ReadHandwriting turns pages of handwriting into text.
 	ReadHandwriting(ctx context.Context, pages []Image) (string, error)
+	// Quiz writes n multiple-choice questions on a subject, from the
+	// learner's notes in it and passages of its resources (refs, maybe none).
+	Quiz(ctx context.Context, subject, notes string, refs []Source, n int) ([]Question, error)
+}
+
+// NormalizeQuiz keeps the well-formed questions, at most n of them, and
+// returns ErrNothingToStudy if none is left.
+func NormalizeQuiz(qs []Question, n int) ([]Question, error) {
+	out := make([]Question, 0, n)
+	for _, q := range qs {
+		if nq, ok := normalizeQuestion(q); ok {
+			out = append(out, nq)
+			if len(out) == n {
+				break
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil, ErrNothingToStudy
+	}
+	return out, nil
 }
 
 // Transcriber turns recorded speech into text.

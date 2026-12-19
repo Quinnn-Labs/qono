@@ -5,8 +5,9 @@ import { Feather } from '@expo/vector-icons';
 
 import { api } from '../../../api';
 import { message } from '../../../lib/errors';
-import { interlude } from '../../../lib/interlude';
+import { getAllowance } from '../../../lib/allowance';
 import { getNote, Note } from '../../../lib/notes';
+import { readTable } from '../../../lib/offline';
 import { useLoad } from '../../../lib/useLoad';
 import { readHandwriting } from '../../../notes/actions';
 import { Chat } from '../../../notes/Chat';
@@ -21,8 +22,8 @@ type Tab = 'guide' | 'cards' | 'ask';
 async function load(id: string) {
   const [note, allowance, decks] = await Promise.all([
     getNote(id),
-    api.study.GetAllowance(),
-    interlude.table('decks').list({
+    getAllowance(),
+    readTable('decks').list({
       filters: [
         { column: 'note_id', op: 'eq', value: id },
         { column: 'status', op: 'eq', value: 'ready' },

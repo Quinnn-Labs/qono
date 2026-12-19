@@ -5,7 +5,6 @@ import { Canvas, Circle, Group, Path, Rect, Skia, SkPath } from '@shopify/react-
 import { Gesture, GestureDetector, PointerType } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api } from '../api';
 import { device } from '../lib/device';
 import { message } from '../lib/errors';
 import { hits, inkColors, inkWidths, strokeOpacity, strokePath } from '../lib/ink';
@@ -28,6 +27,7 @@ import { font, useTheme, dark } from '../ui/theme';
 import { readHandwriting } from './actions';
 import { NoteBar } from './NoteBar';
 import { ToolKey, ToolRow, ToolSheet } from './ToolSheet';
+import { getAllowance } from '../lib/allowance';
 
 // A handwritten note: pages of ink, drawn with a pencil or a finger.
 //
@@ -436,7 +436,7 @@ function dots(page: Page): [number, number][] {
  * means the note isn't searchable yet, and the study tools offer a retry. */
 async function readInBackground(noteId: string) {
   try {
-    const allowance = await api.study.GetAllowance();
+    const allowance = await getAllowance();
     if (allowance.vision) await readHandwriting(noteId);
   } catch {
     // Retried from the study tools.

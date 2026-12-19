@@ -15,6 +15,7 @@ import { PillButton } from '../ui/Buttons';
 import { Muted } from '../ui/Text';
 import { font, lift, tint, useTheme } from '../ui/theme';
 import { NoteBar } from './NoteBar';
+import { getAllowance } from '../lib/allowance';
 
 /** A lecture: its recording, and its transcript once Qono has heard it. */
 export function LectureNote({ note }: { note: Note }) {
@@ -23,7 +24,7 @@ export function LectureNote({ note }: { note: Note }) {
   const [text, setText] = useState(note.text);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const allowance = useLoad(() => api.study.GetAllowance(), []);
+  const allowance = useLoad(() => getAllowance(), []);
   const audio = useLoad(
     async () => (note.audioFileId ? ((await interlude.storage.get(note.audioFileId)).downloadUrl ?? null) : null),
     [note.audioFileId],
