@@ -25,14 +25,14 @@ const (
 	MaxQuestions = 10
 	// MaxQuizQuestions bounds a quiz on a whole subject.
 	MaxQuizQuestions = 20
-	maxTitle     = 80
-	maxSubject   = 40
-	maxSummary   = 1200
-	maxFront     = 300
-	maxBack      = 600
-	maxChoice    = 200
-	minChoices   = 2
-	maxChoices   = 6
+	maxTitle         = 80
+	maxSubject       = 40
+	maxSummary       = 1200
+	maxFront         = 300
+	maxBack          = 600
+	maxChoice        = 200
+	minChoices       = 2
+	maxChoices       = 6
 )
 
 // ErrUnavailable means the generator cannot do this, such as reading a photo

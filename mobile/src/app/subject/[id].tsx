@@ -142,9 +142,8 @@ export default function SubjectScreen() {
         </View>
       </View>
 
-      <Eyebrow title="Add or practise" />
+      <Eyebrow title="Actions" />
       <View style={styles.quickRow}>
-        <CaptureTile icon="type" label="Type" busy={starting === 'typed'} color={t.navy} onPress={() => start('typed')} />
         <CaptureTile icon="pen-tool" label="Write" busy={starting === 'handwritten'} color={t.coral} onPress={() => start('handwritten')} />
         <CaptureTile icon="mic" label="Record" color={t.leaf} onPress={() => start('lecture')} />
         <CaptureTile icon="file-text" label="Import" color={t.sun} onPress={() => importDocument(id)} />

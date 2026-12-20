@@ -24,6 +24,9 @@ func (s *Service) MakeQuiz(ctx context.Context, id string, p *QuizParams) (*Made
 	if err != nil {
 		return nil, err
 	}
+	if b.offline() {
+		return nil, unavailable("quizzes need AI: add your own AI key in Settings")
+	}
 	l := s.learner()
 	name, err := l.SubjectName(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
