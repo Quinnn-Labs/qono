@@ -3,3 +3,4 @@ mobile/src/api/client.ts linguist-generated
 mobile/scripts/** linguist-vendored
 mobile/src/app/** linguist-vendored
 mobile/react-native.config.js linguist-vendored
+mobile/src/notes/readerVendor.ts linguist-vendored
