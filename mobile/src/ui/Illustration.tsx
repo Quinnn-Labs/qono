@@ -7,7 +7,7 @@ import { Image, ImageStyle, StyleProp, useColorScheme } from 'react-native';
 const art = {
   // A head full of flowers: welcome, empty notes.
   thoughts: { source: require('../../assets/illustrations/thoughts.png'), ratio: 335 / 310 },
-  // Two hands and a tangled thread: deleting.
+  // Two hands and a tangled thread: deleting, and starting a quiz.
   tangle: { source: require('../../assets/illustrations/tangle.png'), ratio: 335 / 200 },
   // A thinking face and a light bulb: signing in.
   idea: {

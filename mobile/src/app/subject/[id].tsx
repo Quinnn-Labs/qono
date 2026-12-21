@@ -67,6 +67,7 @@ export default function SubjectScreen() {
         { text: '20 questions', onPress: () => quiz(20) },
         { text: 'Cancel', style: 'cancel' },
       ],
+      { art: 'tangle' },
     );
   };
 

@@ -16,6 +16,11 @@ import { store } from './store';
 const PREFIX = 'qono.copy:';
 /** How long to wait for the server before showing the saved copy. */
 const PATIENCE_MS = 8000;
+/**
+ * With a saved copy to show, how long to wait for the server before showing
+ * it. The server's answer still lands, and screens reload if it differs.
+ */
+const QUICK_MS = 800;
 
 // ---- Whether the app is offline, for the banner ----
 
@@ -83,23 +88,62 @@ export function noteReach(err?: unknown) {
 
 const keyFor = (key: string) => `${PREFIX}${interlude.auth.user?.id ?? 'anon'}:${key}`;
 
-class NoCopy extends Error {}
+// ---- Showing the copy at once ----
 
-async function saved<T>(key: string): Promise<T> {
-  const raw = await store.get(keyFor(key)).catch(() => null);
-  if (raw === null) throw new NoCopy();
-  return JSON.parse(raw) as T;
+let instant = false;
+
+/**
+ * Runs a screen's load with its reads answered from the saved copy at once,
+ * where there is one; each read still goes to the server, and onFresher
+ * reports what changed. For screens that only show data and reload on
+ * onFresher: an editor must start from the server's version. Only reads
+ * made before load first awaits are covered; later ones wait as usual.
+ */
+export function showingCopies<T>(load: () => Promise<T>): Promise<T> {
+  instant = true;
+  try {
+    return load();
+  } finally {
+    instant = false;
+  }
+}
+
+// ---- Newer than what was shown ----
+
+const fresher = new Set<() => void>();
+let fresherTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Calls back when the server answers a read that was shown from the saved
+ * copy, with something different: the screen should load again.
+ */
+export function onFresher(cb: () => void): () => void {
+  fresher.add(cb);
+  return () => {
+    fresher.delete(cb);
+  };
+}
+
+// A screen makes several reads at once; one reload covers them all.
+function announceFresher() {
+  clearTimeout(fresherTimer);
+  fresherTimer = setTimeout(() => fresher.forEach((l) => l()), 50);
 }
 
 /**
- * Fetches, saving the result; offline or too slow, returns the saved copy
- * instead. With no copy, the network's error stands.
+ * Fetches, saving the result. When the server is slow and there is a saved
+ * copy, returns the copy after a moment instead, and announces the server's
+ * answer when it comes if it differs. Offline, returns the copy. With no
+ * copy, waits for the server, and its error stands.
  */
 export async function through<T>(key: string, fetch: () => Promise<T>): Promise<T> {
+  // Read now: the flag is only set while the screen's load starts.
+  const patience = instant ? 0 : QUICK_MS;
   const fresh = fetch().then(
-    (value) => {
+    async (value) => {
       setOffline(false);
-      store.set(keyFor(key), JSON.stringify(value)).catch(() => {});
+      // Saved before it is returned, so a reload it causes reads it.
+      await store.set(keyFor(key), JSON.stringify(value)).catch(() => {});
       return value;
     },
     (err) => {
@@ -108,29 +152,36 @@ export async function through<T>(key: string, fetch: () => Promise<T>): Promise<
       throw err;
     },
   );
-  // A slow network shows the copy after a while; the fetch still lands in the
-  // copy for next time.
+  // The saved copy, read from the device while the request is out.
+  const copy = store.get(keyFor(key)).catch(() => null);
+  // A slow network shows the copy: soon when there is one, else after a
+  // while, in case it is the network that is down.
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const slow = new Promise<'slow'>((resolve) => {
-    timer = setTimeout(() => resolve('slow'), PATIENCE_MS);
-  });
+  const slow = copy.then(
+    (raw) =>
+      new Promise<'slow'>((resolve) => {
+        timer = setTimeout(() => resolve('slow'), raw === null ? PATIENCE_MS : patience);
+      }),
+  );
   try {
-    const first = await Promise.race([fresh, slow]).finally(() => clearTimeout(timer));
+    const first = await Promise.race([fresh, slow]);
     if (first !== 'slow') return first;
-    try {
-      const copy = await saved<T>(key);
-      fresh.catch(() => {});
-      return copy;
-    } catch {
-      return await fresh;
-    }
+    const raw = await copy;
+    if (raw === null) return await fresh;
+    fresh.then(
+      (value) => {
+        if (JSON.stringify(value) !== raw) announceFresher();
+      },
+      () => {},
+    );
+    return JSON.parse(raw) as T;
   } catch (err) {
     if (!isNetworkError(err)) throw err;
-    try {
-      return await saved<T>(key);
-    } catch {
-      throw err;
-    }
+    const raw = await copy;
+    if (raw === null) throw err;
+    return JSON.parse(raw) as T;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

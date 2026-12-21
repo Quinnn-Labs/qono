@@ -10,6 +10,7 @@ import { PillButton } from '../../ui/Buttons';
 import { Illustration } from '../../ui/Illustration';
 import { Screen, TopBar } from '../../ui/Screen';
 import { Body, Display, Muted, Title } from '../../ui/Text';
+import { withSymbols } from '../../ui/math';
 import { font, useTheme } from '../../ui/theme';
 
 const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -72,7 +73,7 @@ export default function Quiz() {
       }
     >
       <TopBar right={<Muted>{`${index + 1} of ${questions.length}`}</Muted>} />
-      <Title>{q.prompt}</Title>
+      <Title>{withSymbols(q.prompt)}</Title>
       <View style={{ gap: 10 }}>
         {q.choices.map((choice, i) => {
           const state = picked === null ? 'open' : i === q.answerIndex ? 'right' : i === picked ? 'wrong' : 'dim';
@@ -90,14 +91,14 @@ export default function Quiz() {
               ]}
             >
               <Text style={[styles.letter, { color: state === 'open' ? t.muted : state === 'right' ? t.leaf : t.danger }]}>{letters[i]}</Text>
-              <Text style={[styles.text, { color: state === 'right' ? t.success : t.text }]}>{choice}</Text>
+              <Text style={[styles.text, { color: state === 'right' ? t.success : t.text }]}>{withSymbols(choice)}</Text>
               {state === 'right' && <Feather name="check" size={18} color={t.leaf} />}
               {state === 'wrong' && <Feather name="x" size={18} color={t.danger} />}
             </Pressable>
           );
         })}
       </View>
-      {picked !== null && q.explanation ? <Body style={{ color: t.muted }}>{q.explanation}</Body> : null}
+      {picked !== null && q.explanation ? <Body style={{ color: t.muted }}>{withSymbols(q.explanation)}</Body> : null}
     </Screen>
   );
 }

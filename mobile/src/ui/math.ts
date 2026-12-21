@@ -103,11 +103,46 @@ export function blocks(lines: string[]): Block[] {
   return out;
 }
 
-/** A line with its inline maths written in Unicode symbols. */
+/**
+ * A line with its inline maths written in Unicode symbols: maths between
+ * delimiters, and LaTeX a model or a PDF left in the prose without them,
+ * such as "velocity \omega is zero".
+ */
 export function withSymbols(s: string): string {
   return inlineMath(s)
-    .map((p) => (p.kind === 'math' ? unicode(p.value) : p.value))
+    .map((p) => (p.kind === 'math' ? unicode(p.value) : bareMath(p.value)))
     .join('');
+}
+
+// Commands written with arguments, which unicode() reads.
+const argCommands = ['frac', 'tfrac', 'dfrac', 'sqrt', 'text', 'mathrm', 'mathbf', 'mathit', 'mathbb', 'operatorname', 'boldsymbol', 'vec', 'hat', 'bar', 'dot'];
+// The symbol commands, without the punctuation ones (\, \{), which prose has.
+// Built on first use: `symbols` is declared further down the file.
+let known: Set<string> | null = null;
+
+/**
+ * Prose with stray LaTeX: each word holding a command unicode() knows is
+ * written in symbols. A word runs on until its braces close, so
+ * "\text{rad s}" stays whole. Other backslashes, such as "\n" in code, are
+ * left as they are.
+ */
+function bareMath(s: string): string {
+  if (!s.includes('\\')) return s;
+  const words = s.split(/(\s+)/);
+  let out = '';
+  for (let i = 0; i < words.length; i++) {
+    let word = words[i];
+    let depth = (word.match(/\{/g)?.length ?? 0) - (word.match(/\}/g)?.length ?? 0);
+    while (depth > 0 && i + 2 < words.length) {
+      word += words[++i] + words[++i];
+      depth = (word.match(/\{/g)?.length ?? 0) - (word.match(/\}/g)?.length ?? 0);
+    }
+    const commands = [...word.matchAll(/\\([a-zA-Z]+)/g)].map((m) => m[1]);
+    known ??= new Set([...Object.keys(symbols).filter((k) => /^[a-zA-Z]+$/.test(k)), ...argCommands, 'left', 'right']);
+    const names = known;
+    out += commands.length > 0 && commands.every((c) => names.has(c)) ? unicode(word) : word;
+  }
+  return out;
 }
 
 // ---- Small formulas as Unicode ----

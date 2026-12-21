@@ -217,12 +217,11 @@ const looks: { icon: IconName; color: 'sun' | 'sky' | 'leaf' | 'coral' }[] = [
   { icon: 'star', color: 'coral' },
 ];
 
-/** Qono's badge: the two o’s, in their own colours, on the sun gradient. */
+/** Qono's badge: the two o’s, in their own colours, on black in both modes. */
 function Orb({ size }: { size: number }) {
   const t = useTheme();
   return (
-    <View style={[styles.orb, { width: size, height: size, borderRadius: size / 2 }]}>
-      <LinearGradient colors={[t.heroFrom, t.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+    <View style={[styles.orb, { width: size, height: size, borderRadius: size / 2, backgroundColor: t.sheet }]}>
       <QonoMark size={size * 0.26} gap={2} />
     </View>
   );

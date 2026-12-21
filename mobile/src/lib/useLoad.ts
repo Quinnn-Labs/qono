@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 
 import { message } from './errors';
-import { onReconnect } from './offline';
+import { onFresher, onReconnect, showingCopies } from './offline';
 
 type Loaded<T> = {
   data: T | undefined;
@@ -17,8 +17,11 @@ type Loaded<T> = {
 /**
  * Loads data when the screen comes into focus, so returning from a study
  * session or a new deck shows fresh counts. Keeps the last good data on
- * screen while reloading. With once, it loads when deps change only: for
- * editors, which own their data while open.
+ * screen while reloading. Draws from the saved copy at once where there is
+ * one, and loads again when the server's answer differs, so a screen seen
+ * before opens without a spinner. With once, it loads when deps change
+ * only, and waits for the server: for editors, which own their data while
+ * open.
  */
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[], opts: { once?: boolean } = {}): Loaded<T> {
   const [data, setData] = useState<T>();
@@ -34,7 +37,10 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], opts: { once
       const n = ++seq.current;
       if (pull) setRefreshing(true);
       try {
-        const value = await run();
+        // A screen that only shows data draws from the saved copy at once
+        // and catches up through onFresher; a pull, or an editor, waits for
+        // the server.
+        const value = await (pull || opts.once ? run() : showingCopies(run));
         if (n === seq.current) {
           setData(value);
           setError(null);
@@ -45,7 +51,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], opts: { once
         if (n === seq.current) setRefreshing(false);
       }
     },
-    [run],
+    [run, opts.once],
   );
 
   const once = !!opts.once;
@@ -60,6 +66,8 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], opts: { once
   // What was shown from the saved copy is refreshed once the network is back.
   // Editors (once) own their data while open, so they are left alone.
   useEffect(() => (once ? undefined : onReconnect(() => fetchNow(false))), [fetchNow, once]);
+  // A slow server's answer, after the saved copy was shown, is shown too.
+  useEffect(() => (once ? undefined : onFresher(() => fetchNow(false))), [fetchNow, once]);
 
   return { data, error, loading: data === undefined && error === null, refreshing, refresh: () => fetchNow(true) };
 }

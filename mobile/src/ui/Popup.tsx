@@ -12,11 +12,15 @@ import * as Haptics from 'expo-haptics';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ArtName, Illustration } from './Illustration';
 import { font, lift, tint, useTheme } from './theme';
 
 export type PopupButton = { text?: string; style?: 'default' | 'cancel' | 'destructive'; onPress?: () => void };
 
-type Popup = { title: string; message?: string; buttons: PopupButton[] };
+/** Extras beyond React Native's Alert: an illustration in place of the icon. */
+export type PopupOptions = { art?: ArtName };
+
+type Popup = { title: string; message?: string; buttons: PopupButton[]; art?: ArtName };
 
 const queue: Popup[] = [];
 let show: ((p: Popup | null) => void) | null = null;
@@ -26,8 +30,8 @@ function next() {
 }
 
 /** Shows a pop-up. Same arguments as React Native's Alert.alert; with no buttons, one OK. */
-function alert(title: string, message?: string, buttons?: PopupButton[]) {
-  queue.push({ title, message, buttons: buttons?.length ? buttons : [{ text: 'OK' }] });
+function alert(title: string, message?: string, buttons?: PopupButton[], options?: PopupOptions) {
+  queue.push({ title, message, buttons: buttons?.length ? buttons : [{ text: 'OK' }], art: options?.art });
   if (queue.length === 1) next();
 }
 
@@ -99,9 +103,13 @@ export function PopupHost() {
       <View style={[styles.wrap, { paddingBottom: insets.bottom + 12 }]} pointerEvents="box-none">
         <Animated.View style={[styles.sheet, lift(t, 2), { backgroundColor: t.surface }, sheet]} accessibilityViewIsModal accessibilityRole="alert">
           <View style={[styles.grip, { backgroundColor: t.line }]} />
-          <View style={[styles.icon, { backgroundColor: tint(danger ? t.danger : t.sun, 0.16) }]}>
-            <Feather name={danger ? 'alert-triangle' : 'info'} size={22} color={danger ? t.danger : t.sun} />
-          </View>
+          {popup.art ? (
+            <Illustration name={popup.art} width={180} style={styles.art} />
+          ) : (
+            <View style={[styles.icon, { backgroundColor: tint(danger ? t.danger : t.sun, 0.16) }]}>
+              <Feather name={danger ? 'alert-triangle' : 'info'} size={22} color={danger ? t.danger : t.sun} />
+            </View>
+          )}
           <Text style={[styles.title, { color: t.text }]}>{popup.title}</Text>
           {!!popup.message && <Text style={[styles.message, { color: t.muted }]}>{popup.message}</Text>}
           <View style={styles.buttons}>
@@ -137,6 +145,7 @@ const styles = StyleSheet.create({
   wrap: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 12 },
   sheet: { borderRadius: 30, paddingHorizontal: 22, paddingTop: 10, paddingBottom: 14, alignItems: 'center', gap: 8, width: '100%', maxWidth: 520, alignSelf: 'center' },
   grip: { width: 40, height: 5, borderRadius: 3, marginBottom: 10 },
+  art: { marginBottom: 4 },
   icon: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   title: { fontFamily: font.display, fontSize: 21, lineHeight: 27, textAlign: 'center' },
   message: { fontFamily: font.ui, fontSize: 15, lineHeight: 21, textAlign: 'center', maxWidth: 380 },
