@@ -1,8 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { Canvas, Circle, Group, Path, Rect, Skia, SkPath } from '@shopify/react-native-skia';
-import { Gesture, GestureDetector, PointerType } from 'react-native-gesture-handler';
+import { GestureDetector, GestureStateManager, PointerType, usePanGesture } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { device } from '../lib/device';
@@ -43,6 +43,7 @@ const papers: Paper[] = ['lined', 'grid', 'dots', 'blank'];
 
 type Pen = { tool: Tool | 'eraser'; color: string; width: number };
 type Edit = { pageId: string; before: Stroke[] };
+type History = { undo: Edit[]; redo: Edit[] };
 
 /**
  * Edits a handwritten note. Embedded, it fills a floating window beside a
@@ -60,13 +61,14 @@ export function InkEditor({ note, embedded = false }: { note: Note; embedded?: b
   const [pencilOnly, setPencilOnly] = useState(false);
   const [status, setStatus] = useState('saved');
   const [error, setError] = useState<string | null>(null);
-  const undo = useRef<Edit[]>([]);
-  const redo = useRef<Edit[]>([]);
-  const [, bump] = useState(0);
+  const [history, setHistory] = useState<History>({ undo: [], redo: [] });
   const changed = useRef(new Set<string>()); // page IDs not yet saved
   const inked = useRef(false); // any ink changed since the note was opened
+  // The pages as last rendered, for saving and for callbacks that outlive a render.
   const pagesRef = useRef<Page[]>([]);
-  pagesRef.current = pages ?? [];
+  useLayoutEffect(() => {
+    pagesRef.current = pages ?? [];
+  });
 
   // Load the pages, adding the first if there are none.
   useEffect(() => {
@@ -118,28 +120,23 @@ export function InkEditor({ note, embedded = false }: { note: Note; embedded?: b
   );
 
   const setStrokes = (pageId: string, strokes: Stroke[], record = true) => {
-    setPages((ps) =>
-      (ps ?? []).map((p) => {
-        if (p.id !== pageId) return p;
-        if (record) {
-          undo.current.push({ pageId, before: p.strokes });
-          redo.current = [];
-        }
-        return { ...p, strokes };
-      }),
-    );
+    const page = pagesRef.current.find((p) => p.id === pageId);
+    if (!page) return;
+    if (record) setHistory((h) => ({ undo: [...h.undo, { pageId, before: page.strokes }], redo: [] }));
+    setPages((ps) => (ps ?? []).map((p) => (p.id === pageId ? { ...p, strokes } : p)));
     changed.current.add(pageId);
     inked.current = true;
   };
 
-  const step = (from: React.MutableRefObject<Edit[]>, to: React.MutableRefObject<Edit[]>) => {
-    const edit = from.current.pop();
-    if (!edit) return;
-    const page = pagesRef.current.find((p) => p.id === edit.pageId);
-    if (!page) return;
-    to.current.push({ pageId: page.id, before: page.strokes });
+  // Undo or redo: the last edit's page goes back to how it was, and how it
+  // is now becomes an edit on the other stack.
+  const step = (from: keyof History) => {
+    const to: keyof History = from === 'undo' ? 'redo' : 'undo';
+    const edit = history[from].at(-1);
+    const page = edit && pagesRef.current.find((p) => p.id === edit.pageId);
+    if (!edit || !page) return;
+    setHistory((h) => ({ [from]: h[from].slice(0, -1), [to]: [...h[to], { pageId: page.id, before: page.strokes }] }) as History);
     setStrokes(page.id, edit.before, false);
-    bump((n) => n + 1);
   };
 
   const newPage = async () => {
@@ -227,8 +224,8 @@ export function InkEditor({ note, embedded = false }: { note: Note; embedded?: b
             onPress={() => setPen({ ...pen, tool: 'highlighter', color: pen.tool === 'highlighter' ? pen.color : '#F2A100' })}
           />
           <ToolKey text="⌫" label="Eraser" on={pen.tool === 'eraser'} onPress={() => setPen({ ...pen, tool: 'eraser' })} />
-          <ToolKey icon="corner-up-left" label="Undo" disabled={!undo.current.length} onPress={() => step(undo, redo)} />
-          <ToolKey icon="corner-up-right" label="Redo" disabled={!redo.current.length} onPress={() => step(redo, undo)} />
+          <ToolKey icon="corner-up-left" label="Undo" disabled={!history.undo.length} onPress={() => step('undo')} />
+          <ToolKey icon="corner-up-right" label="Redo" disabled={!history.redo.length} onPress={() => step('redo')} />
           <ToolKey icon="grid" label="Change paper" onPress={cyclePaper} />
           <ToolKey
             icon="pen-tool"
@@ -298,12 +295,13 @@ const InkPage = memo(function InkPage({
   const livePoints = useRef<Point[]>([]);
   const erased = useRef<Stroke[] | null>(null);
   const strokesRef = useRef(page.strokes);
-  strokesRef.current = page.strokes;
-  // The gesture is made once per page size; it reads the current pen and
-  // callbacks through refs, so re-rendering while drawing never replaces it
-  // (which would cut the stroke short).
+  // The gesture reads the current pen and callbacks through refs, so a
+  // re-render while drawing never changes what a stroke in progress does.
   const live$ = useRef({ pen, pencilOnly, onPencil, onStrokes });
-  live$.current = { pen, pencilOnly, onPencil, onStrokes };
+  useLayoutEffect(() => {
+    strokesRef.current = page.strokes;
+    live$.current = { pen, pencilOnly, onPencil, onStrokes };
+  });
 
   const paths = useMemo(() => page.strokes.map((s) => ({ s, path: strokePath(s) })), [page.strokes]);
   const paper = useMemo(() => paperPath(page.paper), [page.paper]);
@@ -316,51 +314,47 @@ const InkPage = memo(function InkPage({
     if (kept.length !== current.length) erased.current = kept;
   };
 
-  const pan = useMemo(
-    () =>
-      Gesture.Pan()
-        .runOnJS(true)
-        .manualActivation(true)
-        .maxPointers(1)
-        .onTouchesDown((e, manager) => {
-          const pencil = e.pointerType === PointerType.STYLUS;
-          if (pencil) live$.current.onPencil();
-          if (live$.current.pencilOnly && !pencil) manager.fail();
-          else manager.activate();
-        })
-        .onStart((e) => {
-          const p = at(e.x, e.y, e.stylusData?.pressure);
-          if (live$.current.pen.tool === 'eraser') {
-            erased.current = null;
-            eraseAt(p);
-            return;
-          }
-          livePoints.current = [p];
-          setLive([p]);
-        })
-        .onUpdate((e) => {
-          const p = at(e.x, e.y, e.stylusData?.pressure);
-          if (live$.current.pen.tool === 'eraser') return eraseAt(p);
-          livePoints.current.push(p);
-          setLive([...livePoints.current]);
-        })
-        .onEnd(() => {
-          const { pen: current, onStrokes: commit } = live$.current;
-          if (current.tool === 'eraser') {
-            if (erased.current) commit(erased.current);
-            erased.current = null;
-            return;
-          }
-          const points = livePoints.current;
-          livePoints.current = [];
-          setLive(null);
-          if (points.length > 0) {
-            commit([...strokesRef.current, { tool: current.tool, color: current.color, width: current.width, points: round(points) }]);
-          }
-        }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [scale],
-  );
+  const pan = usePanGesture({
+    runOnJS: true,
+    manualActivation: true,
+    maxPointers: 1,
+    onTouchesDown: (e) => {
+      const pencil = e.pointerType === PointerType.STYLUS;
+      if (pencil) live$.current.onPencil();
+      if (live$.current.pencilOnly && !pencil) GestureStateManager.fail(e.handlerTag);
+      else GestureStateManager.activate(e.handlerTag);
+    },
+    onActivate: (e) => {
+      const p = at(e.x, e.y, e.stylusData?.pressure);
+      if (live$.current.pen.tool === 'eraser') {
+        erased.current = null;
+        eraseAt(p);
+        return;
+      }
+      livePoints.current = [p];
+      setLive([p]);
+    },
+    onUpdate: (e) => {
+      const p = at(e.x, e.y, e.stylusData?.pressure);
+      if (live$.current.pen.tool === 'eraser') return eraseAt(p);
+      livePoints.current.push(p);
+      setLive([...livePoints.current]);
+    },
+    onDeactivate: () => {
+      const { pen: current, onStrokes: commit } = live$.current;
+      if (current.tool === 'eraser') {
+        if (erased.current) commit(erased.current);
+        erased.current = null;
+        return;
+      }
+      const points = livePoints.current;
+      livePoints.current = [];
+      setLive(null);
+      if (points.length > 0) {
+        commit([...strokesRef.current, { tool: current.tool, color: current.color, width: current.width, points: round(points) }]);
+      }
+    },
+  });
 
   const liveStroke: Stroke | null =
     live && pen.tool !== 'eraser' ? { tool: pen.tool, color: pen.color, width: pen.width, points: live } : null;
