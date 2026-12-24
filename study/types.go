@@ -217,6 +217,15 @@ type AskParams struct {
 	// SourceID limits the question to one resource the learner is reading.
 	// At most one of NoteID and SourceID is set.
 	SourceID string `json:"source_id,omitempty"`
+	// SourceIDs limits a question to a selected set of resources.
+	SourceIDs []string `json:"source_ids,omitempty"`
+	// Context is an already generated summary that a follow-up question refers to.
+	Context string `json:"context,omitempty"`
+}
+
+// SummarizeParams selects the resources for an exam review.
+type SummarizeParams struct {
+	SourceIDs []string `json:"source_ids"`
 }
 
 // Validate runs before Ask.
@@ -228,8 +237,11 @@ func (p *AskParams) Validate() error {
 	if utf8.RuneCountInString(q) > maxQuestion {
 		return invalid("keep the question under 1000 characters")
 	}
-	if strings.TrimSpace(p.NoteID) != "" && strings.TrimSpace(p.SourceID) != "" {
+	if strings.TrimSpace(p.NoteID) != "" && (strings.TrimSpace(p.SourceID) != "" || len(p.SourceIDs) > 0) {
 		return invalid("ask about a note or a resource, not both")
+	}
+	if strings.TrimSpace(p.SourceID) != "" && len(p.SourceIDs) > 0 {
+		return invalid("choose one resource or a set of resources")
 	}
 	return nil
 }

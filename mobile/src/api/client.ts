@@ -206,6 +206,8 @@ export namespace study {
          * At most one of NoteID and SourceID is set.
          */
         "source_id": string
+        "source_ids"?: string[]
+        "context"?: string
     }
 
     /**
@@ -450,6 +452,7 @@ export namespace study {
             this.ReadHandwriting = this.ReadHandwriting.bind(this)
             this.ReviewCard = this.ReviewCard.bind(this)
             this.SourceCover = this.SourceCover.bind(this)
+            this.SummarizeResources = this.SummarizeResources.bind(this)
             this.TranscribeLecture = this.TranscribeLecture.bind(this)
             this.WriteStudyGuide = this.WriteStudyGuide.bind(this)
         }
@@ -617,6 +620,11 @@ export namespace study {
         public async WriteStudyGuide(id: string): Promise<StudyGuide> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/notes/${encodeURIComponent(id)}/guide`)
+            return await resp.json() as StudyGuide
+        }
+
+        public async SummarizeResources(id: string, source_ids: string[]): Promise<StudyGuide> {
+            const resp = await this.baseClient.callTypedAPI("POST", `/subjects/${encodeURIComponent(id)}/summarize`, JSON.stringify({ source_ids }))
             return await resp.json() as StudyGuide
         }
     }

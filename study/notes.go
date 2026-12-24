@@ -171,6 +171,51 @@ func (s *Service) WriteStudyGuide(ctx context.Context, id string) (*StudyGuide, 
 	return &StudyGuide{Guide: guide, By: b.gen.Name()}, nil
 }
 
+// SummarizeResources makes an exam-focused study summary from selected resources.
+//
+//encore:api auth method=POST path=/subjects/:id/summarize
+func (s *Service) SummarizeResources(ctx context.Context, id string, p *SummarizeParams) (*StudyGuide, error) {
+	b, err := s.ai()
+	if err != nil {
+		return nil, err
+	}
+	if len(p.SourceIDs) == 0 {
+		return nil, invalid("choose at least one resource")
+	}
+	all := s.passages(ctx, s.learner(), id)
+	selected := map[string]bool{}
+	for _, sid := range p.SourceIDs {
+		selected[strings.TrimSpace(sid)] = true
+	}
+	refs := make([]generate.Source, 0, len(all))
+	seen := map[string]bool{}
+	for _, ps := range all {
+		if selected[ps.SourceID] {
+			refs = append(refs, generate.Source{ID: ps.SourceID, Title: ps.SourceTitle + " · " + ps.Place, Text: ps.Text})
+			seen[ps.SourceID] = true
+		}
+	}
+	if len(seen) != len(selected) {
+		return nil, invalid("one or more selected resources are unavailable")
+	}
+	if len(refs) == 0 {
+		return nil, invalid("Qono has no text from those resources")
+	}
+	if err := s.spend(ctx, s.learner(), b, store.GenerateGuide); err != nil {
+		return nil, err
+	}
+	var material strings.Builder
+	material.WriteString("Create a concise exam-cram summary. Prioritize important points, definitions, formulas, and likely testable distinctions. Use only the selected resource material.\n\n")
+	for _, ref := range refs {
+		material.WriteString(ref.Title + "\n" + ref.Text + "\n\n")
+	}
+	guide, err := b.gen.StudyGuide(ctx, "Exam review", clipRunes(material.String(), maxNotesChars), nil)
+	if err != nil {
+		return nil, generationError(err)
+	}
+	return &StudyGuide{Guide: guide, By: b.gen.Name()}, nil
+}
+
 // Ask answers a question from the learner's notes: one note, or the ones
 // across all their notes that best match the question.
 //
@@ -182,6 +227,60 @@ func (s *Service) Ask(ctx context.Context, p *AskParams) (*AskResponse, error) {
 	}
 	l := s.learner()
 	question := strings.TrimSpace(p.Question)
+	if contextText := strings.TrimSpace(p.Context); contextText != "" {
+		if utf8.RuneCountInString(contextText) > maxNotesChars {
+			contextText = clipRunes(contextText, maxNotesChars)
+		}
+		if err := s.spend(ctx, l, b, store.GenerateAsk); err != nil {
+			return nil, err
+		}
+		sources := []generate.Source{{ID: "summary", Title: "Selected resource summary", Text: contextText}}
+		ans, err := b.gen.Ask(ctx, question, sources)
+		if err != nil {
+			return nil, generationError(err)
+		}
+		out := &AskResponse{Answer: ans.Text, By: b.gen.Name(), Sources: []AnswerSource{}}
+		for range ans.Sources {
+			out.Sources = append(out.Sources, AnswerSource{ID: "summary", Title: "Selected resource summary", Kind: "source"})
+		}
+		return out, nil
+	}
+	if len(p.SourceIDs) > 0 {
+		all := s.passages(ctx, l, "")
+		selected := map[string]bool{}
+		for _, id := range p.SourceIDs {
+			selected[strings.TrimSpace(id)] = true
+		}
+		var refs []generate.Source
+		cites := map[string]AnswerSource{}
+		for _, ps := range all {
+			if selected[ps.SourceID] {
+				refs = append(refs, generate.Source{ID: ps.SourceID, Title: ps.SourceTitle + " · " + ps.Place, Text: ps.Text})
+				cites[ps.SourceID] = AnswerSource{ID: ps.SourceID, Title: ps.SourceTitle, Kind: "source", SubjectID: ps.SubjectID}
+			}
+		}
+		if len(cites) != len(selected) {
+			return nil, invalid("one or more selected resources are unavailable")
+		}
+		if err := s.spend(ctx, l, b, store.GenerateAsk); err != nil {
+			return nil, err
+		}
+		ans, err := b.gen.Ask(ctx, question, generate.Matching(question, refs, sourceAskPassages))
+		if err != nil {
+			return nil, generationError(err)
+		}
+		out := &AskResponse{Answer: ans.Text, By: b.gen.Name(), Sources: []AnswerSource{}}
+		logged := make([]store.MessageSource, 0, len(ans.Sources))
+		for _, sid := range ans.Sources {
+			c := cites[sid]
+			out.Sources = append(out.Sources, c)
+			logged = append(logged, store.MessageSource{ID: c.ID, Title: c.Title, Kind: c.Kind, SubjectID: c.SubjectID})
+		}
+		if err := l.AddExchange(ctx, "", "", question, ans.Text, logged, b.gen.Name()); err != nil {
+			rlog.Error("logging a chat exchange", "err", err)
+		}
+		return out, nil
+	}
 	if id := strings.TrimSpace(p.SourceID); id != "" {
 		return s.askSource(ctx, b, l, id, question)
 	}

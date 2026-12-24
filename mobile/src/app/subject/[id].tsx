@@ -145,7 +145,7 @@ export default function SubjectScreen() {
 
       <Eyebrow title="Actions" />
       <View style={styles.quickRow}>
-        <CaptureTile icon="pen-tool" label="Write" busy={starting === 'handwritten'} color={t.coral} onPress={() => start('handwritten')} />
+        <CaptureTile icon="bookmark" label="Summarize" color={t.coral} onPress={() => router.push({ pathname: '/subject/summarize', params: { id } })} a11yLabel="Summarize selected resources for an exam" />
         <CaptureTile icon="mic" label="Record" color={t.leaf} onPress={() => start('lecture')} />
         <CaptureTile icon="file-text" label="Import" color={t.sun} onPress={() => importDocument(id)} />
         <CaptureTile icon="help-circle" label="Quiz" color={t.sky} busy={quizzing} onPress={askQuiz} a11yLabel="Quiz yourself on this subject" />
@@ -267,7 +267,7 @@ const styles = StyleSheet.create({
   statText: { fontFamily: font.uiBold, fontSize: 12 },
   review: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 46, borderRadius: 23, marginTop: 6 },
   reviewText: { fontFamily: font.uiBold, fontSize: 15 },
-  quickRow: { flexDirection: 'row', gap: 10 },
+  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   empty: { alignItems: 'center', gap: 8, borderRadius: 22, borderWidth: 1.5, borderStyle: 'dashed', paddingVertical: 28, paddingHorizontal: 24 },
   shelfOuter: { marginHorizontal: -24 },
   shelf: { flexDirection: 'row', gap: 16, paddingHorizontal: 24, paddingBottom: 4 },

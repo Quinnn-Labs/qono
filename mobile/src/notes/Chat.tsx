@@ -23,6 +23,8 @@ import { QonoMark } from '../ui/Logo';
 export function Chat({
   noteId,
   sourceId = null,
+  sourceIds,
+  context,
   suggestions,
   empty,
   art,
@@ -31,6 +33,10 @@ export function Chat({
   noteId: string | null;
   /** Asks about one resource the learner is reading, instead of notes. */
   sourceId?: string | null;
+  /** A selected set of resources for an exam summary conversation. */
+  sourceIds?: string[];
+  /** A generated summary to use as the only source for follow-up answers. */
+  context?: string;
   suggestions: string[];
   empty: string;
   /** A big headline over the empty chat. */
@@ -59,7 +65,7 @@ export function Chat({
     setMessages((m) => [...(m ?? []), mine]);
     setThinking(true);
     try {
-      const res = await api.study.Ask({ question, note_id: noteId ?? '', source_id: sourceId ?? '' });
+      const res = await api.study.Ask({ question, note_id: noteId ?? '', source_id: sourceId ?? '', source_ids: sourceIds, context });
       setMessages((m) => [
         ...(m ?? []),
         { id: `local-${Date.now()}-a`, role: 'qono', text: res.answer, sources: res.sources, createdAt: new Date().toISOString() },

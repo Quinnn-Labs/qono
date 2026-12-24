@@ -1,7 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import Animated, { cancelAnimation, withSpring, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  FadeInDown,
+  FadeOutUp,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+  ZoomIn,
+} from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   AudioModule,
@@ -135,6 +147,16 @@ export default function Record() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, recorder]);
 
+  // While saving, the orb breathes slowly, so it's clear Qono is working.
+  useEffect(() => {
+    if (phase !== 'saving') return;
+    level.set(withRepeat(withTiming(0.55, { duration: 1100, easing: Easing.inOut(Easing.sin) }), -1, true));
+    return () => {
+      cancelAnimation(level);
+      level.set(withTiming(0, { duration: 400 }));
+    };
+  }, [phase, level]);
+
   const cancel = () => {
     if (phase === 'ready') return router.back();
     Alert.alert('Throw this recording away?', undefined, [
@@ -162,6 +184,8 @@ export default function Record() {
   };
 
   const live = phase === 'recording';
+  const saving = phase === 'saving';
+  const at = Math.max(0, STAGES.indexOf(stage));
   const status = phase === 'ready' ? 'Ready' : phase === 'paused' ? 'Paused' : phase === 'saving' ? 'Saving' : 'Recording';
 
   return (
@@ -170,7 +194,7 @@ export default function Record() {
       <View style={styles.page}>
         <View style={{ alignItems: 'center' }}>
           <View style={[styles.status, { backgroundColor: live ? tint(t.coral, 0.14) : t.surfaceStrong }]}>
-            <Blink on={live} color={live ? t.coral : t.faint} />
+            <Blink on={live || saving} color={live ? t.coral : saving ? t.muted : t.faint} />
             <Text style={[styles.statusText, { color: live ? t.coral : t.muted }]}>{status}</Text>
           </View>
         </View>
@@ -183,7 +207,7 @@ export default function Record() {
             accessibilityLabel={phase === 'ready' ? 'Start recording' : undefined}
             style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.97 : 1 }] })}
           >
-            <VoiceOrb size={orb} level={level} active={live}>
+            <VoiceOrb size={orb} level={level} active={live || saving}>
               {phase === 'ready' ? (
                 <View style={{ alignItems: 'center', gap: 10 }}>
                   <Feather name="mic" size={orb * 0.14} color={t.onHero} />
@@ -213,21 +237,22 @@ export default function Record() {
             <Tip icon="sun" label="Screen stays on" />
           </View>
         ) : phase === 'saving' ? (
-          <View style={[styles.saving, lift(t), { backgroundColor: t.surface }]}>
-            <Text style={[styles.savingTitle, { color: t.text }]}>{stage || 'Saving'}…</Text>
-            <View style={styles.steps}>
-              {STAGES.map((st, i) => {
-                const at = Math.max(0, STAGES.indexOf(stage));
-                const on = i <= at;
-                return (
-                  <View key={st} style={styles.step}>
-                    <View style={[styles.stepBar, { backgroundColor: on ? t.coral : t.surfaceStrong, opacity: i === at ? 0.6 : 1 }]} />
-                    <Text style={[styles.stepText, { color: on ? t.text : t.faint }]}>{st}</Text>
-                  </View>
-                );
-              })}
+          <Animated.View entering={FadeInDown.duration(350)} style={[styles.saving, lift(t), { backgroundColor: t.surface }]}>
+            {/* Keyed by stage, so each new stage's title slides in over the last. */}
+            <View style={styles.savingTitleBox}>
+              <Animated.View key={stage || 'Saving'} entering={FadeInDown.duration(300)} exiting={FadeOutUp.duration(200)} style={styles.savingTitleRow}>
+                <Text style={[styles.savingTitle, { color: t.text }]} accessibilityLiveRegion="polite">
+                  {stage || 'Saving'}
+                </Text>
+                <Dots color={t.text} />
+              </Animated.View>
             </View>
-          </View>
+            <View style={styles.steps}>
+              {STAGES.map((st, i) => (
+                <Step key={st} label={st} state={i < at ? 'done' : i === at ? 'now' : 'next'} />
+              ))}
+            </View>
+          </Animated.View>
         ) : (
           <View style={styles.controls}>
             <Control icon="trash-2" label="Discard" onPress={cancel} tone="quiet" />
@@ -252,6 +277,89 @@ function Blink({ on, color }: { on: boolean; color: string }) {
   }, [on, o]);
   const style = useAnimatedStyle(() => ({ opacity: o.value }));
   return <Animated.View style={[styles.dot, { backgroundColor: color }, style]} />;
+}
+
+/** Three dots that rise in turn after a title, like someone still typing. */
+function Dots({ color }: { color: string }) {
+  return (
+    <View style={{ flexDirection: 'row' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {[0, 1, 2].map((i) => (
+        <Dot key={i} delay={i * 160} color={color} />
+      ))}
+    </View>
+  );
+}
+
+function Dot({ delay, color }: { delay: number; color: string }) {
+  const o = useSharedValue(0.25);
+  useEffect(() => {
+    o.set(
+      withRepeat(
+        withSequence(withTiming(0.25, { duration: delay }), withTiming(1, { duration: 320 }), withTiming(0.25, { duration: 320 }), withTiming(0.25, { duration: 480 - delay })),
+        -1,
+      ),
+    );
+    return () => cancelAnimation(o);
+  }, [o, delay]);
+  const style = useAnimatedStyle(() => ({ opacity: o.value }));
+  return <Animated.Text style={[styles.savingTitle, { color }, style]}>.</Animated.Text>;
+}
+
+/**
+ * One step after Finish. A finished step fills and shows a tick; the step
+ * under way has a light sweeping along its bar and a gently pulsing label;
+ * the next step waits, faint.
+ */
+function Step({ label, state }: { label: string; state: 'done' | 'now' | 'next' }) {
+  const t = useTheme();
+  const [width, setWidth] = useState(0);
+  const sweep = useSharedValue(0);
+  const glow = useSharedValue(1);
+  const fill = useSharedValue(state === 'done' ? 1 : 0);
+
+  useEffect(() => {
+    if (state === 'now') {
+      sweep.set(0);
+      sweep.set(withRepeat(withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.cubic) }), -1, false));
+      glow.set(withRepeat(withTiming(0.55, { duration: 800, easing: Easing.inOut(Easing.sin) }), -1, true));
+    } else {
+      cancelAnimation(sweep);
+      cancelAnimation(glow);
+      glow.set(withTiming(1, { duration: 200 }));
+    }
+    fill.set(withTiming(state === 'done' ? 1 : 0, { duration: 450, easing: Easing.out(Easing.cubic) }));
+  }, [state, sweep, glow, fill]);
+
+  // The light is 40% of the bar, travelling from just off its left edge to
+  // just off its right.
+  const runner = width * 0.4;
+  const sweepStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -runner + sweep.value * (width + runner) }],
+  }));
+  const fillStyle = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
+  const glowStyle = useAnimatedStyle(() => ({ opacity: glow.value }));
+
+  return (
+    <View style={styles.step}>
+      <View
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        style={[styles.stepBar, { backgroundColor: state === 'next' ? t.surfaceStrong : tint(t.coral, 0.22) }]}
+      >
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: t.coral, borderRadius: 3 }, fillStyle]} />
+        {state === 'now' && width > 0 && (
+          <Animated.View style={[styles.runner, { width: runner, backgroundColor: t.coral }, sweepStyle]} />
+        )}
+      </View>
+      <View style={styles.stepLabel}>
+        {state === 'done' && (
+          <Animated.View entering={ZoomIn.springify().damping(14)}>
+            <Feather name="check" size={13} color={t.coral} />
+          </Animated.View>
+        )}
+        <Animated.Text style={[styles.stepText, { color: state === 'next' ? t.faint : t.text }, glowStyle]}>{label}</Animated.Text>
+      </View>
+    </View>
+  );
 }
 
 function Tip({ icon, label }: { icon: IconName; label: string }) {
@@ -304,9 +412,13 @@ const styles = StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 36 },
   controlText: { fontFamily: font.uiBold, fontSize: 13 },
   saving: { borderRadius: 24, padding: 20, gap: 14, alignSelf: 'center', width: '100%', maxWidth: 520 },
+  savingTitleBox: { height: 28, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  savingTitleRow: { flexDirection: 'row', alignItems: 'baseline' },
   savingTitle: { fontFamily: font.display, fontSize: 19, textAlign: 'center' },
   steps: { flexDirection: 'row', gap: 8 },
   step: { flex: 1, gap: 6 },
-  stepBar: { height: 5, borderRadius: 3 },
+  stepBar: { height: 5, borderRadius: 3, overflow: 'hidden' },
+  runner: { position: 'absolute', top: 0, bottom: 0, borderRadius: 3, opacity: 0.85 },
+  stepLabel: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   stepText: { fontFamily: font.uiBold, fontSize: 12 },
 });
