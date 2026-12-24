@@ -71,6 +71,7 @@ export function Chat({
         { id: `local-${Date.now()}-a`, role: 'qono', text: res.answer, sources: res.sources, createdAt: new Date().toISOString() },
       ]);
     } catch (err) {
+      console.warn('[ask] answer request failed', { noteId, sourceId, sourceIds, error: err });
       setError(message(err));
     } finally {
       setThinking(false);

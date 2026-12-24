@@ -187,29 +187,44 @@ func (s *Service) SummarizeResources(ctx context.Context, id string, p *Summariz
 	for _, sid := range p.SourceIDs {
 		selected[strings.TrimSpace(sid)] = true
 	}
-	refs := make([]generate.Source, 0, len(all))
+	refsBySource := map[string][]generate.Source{}
 	seen := map[string]bool{}
 	for _, ps := range all {
 		if selected[ps.SourceID] {
-			refs = append(refs, generate.Source{ID: ps.SourceID, Title: ps.SourceTitle + " · " + ps.Place, Text: ps.Text})
+			refsBySource[ps.SourceID] = append(refsBySource[ps.SourceID], generate.Source{ID: ps.SourceID, Title: ps.SourceTitle + " · " + ps.Place, Text: ps.Text})
 			seen[ps.SourceID] = true
 		}
 	}
 	if len(seen) != len(selected) {
 		return nil, invalid("one or more selected resources are unavailable")
 	}
-	if len(refs) == 0 {
+	if len(seen) == 0 {
 		return nil, invalid("Qono has no text from those resources")
+	}
+	// Keep requests manageable while sampling throughout each selected source,
+	// so a long textbook contributes later sections as well as its opening.
+	refs := make([]generate.Source, 0, len(selected)*4)
+	for _, sid := range p.SourceIDs {
+		for _, ref := range spread(refsBySource[strings.TrimSpace(sid)], 4) {
+			refs = append(refs, ref)
+		}
 	}
 	if err := s.spend(ctx, s.learner(), b, store.GenerateGuide); err != nil {
 		return nil, err
 	}
 	var material strings.Builder
 	material.WriteString("Create a concise exam-cram summary. Prioritize important points, definitions, formulas, and likely testable distinctions. Use only the selected resource material.\n\n")
+	remaining := 16000 - utf8.RuneCountInString(material.String())
 	for _, ref := range refs {
-		material.WriteString(ref.Title + "\n" + ref.Text + "\n\n")
+		if remaining <= 0 {
+			break
+		}
+		piece := ref.Title + "\n" + ref.Text + "\n\n"
+		piece = clipRunes(piece, remaining)
+		material.WriteString(piece)
+		remaining -= utf8.RuneCountInString(piece)
 	}
-	guide, err := b.gen.StudyGuide(ctx, "Exam review", clipRunes(material.String(), maxNotesChars), nil)
+	guide, err := b.gen.StudyGuide(ctx, "Summary", material.String(), nil)
 	if err != nil {
 		return nil, generationError(err)
 	}
