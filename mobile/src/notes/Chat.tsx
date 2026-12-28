@@ -52,8 +52,12 @@ export function Chat({
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
+    if (context) {
+      setMessages([]);
+      return;
+    }
     listMessages(noteId, sourceId).then(setMessages, (err) => setError(message(err)));
-  }, [noteId, sourceId]);
+  }, [noteId, sourceId, context]);
 
   const send = async (q = draft) => {
     const question = q.trim();
@@ -192,7 +196,7 @@ export function Chat({
         <TextInput
           value={draft}
           onChangeText={setDraft}
-          placeholder={noteId ? 'Ask about this note' : 'Ask about your notes'}
+          placeholder={context ? 'Ask about this summary' : noteId ? 'Ask about this note' : 'Ask about your notes'}
           placeholderTextColor={t.faint}
           multiline
           submitBehavior="submit"

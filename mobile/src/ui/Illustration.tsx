@@ -33,6 +33,9 @@ const art = {
     dark: require('../../assets/illustrations/brain-dark.png'),
     ratio: 335 / 230,
   },
+  // Someone deep in a book: the Summarize banner. From Open Doodles by Pablo
+  // Stanley (CC0, opendoodles.com), recoloured. Drawn for a coloured backdrop.
+  reading: { source: require('../../assets/illustrations/reading.png'), ratio: 594 / 688 },
 };
 
 export type ArtName = keyof typeof art;

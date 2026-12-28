@@ -13,6 +13,7 @@ import { useTheme } from './theme';
  */
 export function Screen({
   children,
+  overlay,
   scroll = true,
   footer,
   refreshing,
@@ -22,6 +23,8 @@ export function Screen({
   fill = false,
 }: {
   children: ReactNode;
+  /** A floating control or window positioned over the screen content. */
+  overlay?: ReactNode;
   scroll?: boolean;
   footer?: ReactNode;
   refreshing?: boolean;
@@ -55,6 +58,7 @@ export function Screen({
         )}
         {footer && <View style={[styles.footer, column]}>{footer}</View>}
       </SafeAreaView>
+      {overlay && <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>{overlay}</View>}
     </KeyboardAvoidingView>
   );
 }

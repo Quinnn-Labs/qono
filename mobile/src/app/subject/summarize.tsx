@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { api } from '../../api';
 import { message } from '../../lib/errors';
 import { listSources, Source } from '../../lib/sources';
+import { getSavedSummary, removeSavedSummary, saveSummary } from '../../lib/summaries';
 import { useLoad } from '../../lib/useLoad';
-import { Chat } from '../../notes/Chat';
+import { AskWindow } from '../../notes/AskWindow';
 import { Chip, PillButton } from '../../ui/Buttons';
 import { Illustration } from '../../ui/Illustration';
+import { QonoMark } from '../../ui/Logo';
 import { Markdown } from '../../ui/Markdown';
 import { Screen, TopBar } from '../../ui/Screen';
 import { Body, Muted, Title } from '../../ui/Text';
@@ -17,6 +20,7 @@ import { font, useTheme } from '../../ui/theme';
 
 export default function SummarizeResourcesScreen() {
   const t = useTheme();
+  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: resources, error } = useLoad(() => listSources(id).catch((err) => {
     console.warn('[summarize] could not load subject resources', { subjectId: id, error: err });
@@ -26,12 +30,28 @@ export default function SummarizeResourcesScreen() {
   const [summary, setSummary] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    getSavedSummary(id).then((saved) => {
+      if (!current || !saved) return;
+      setSummary(saved.text);
+      setSelected(saved.sourceIds);
+    }).catch((err) => console.warn('[summarize] could not restore saved summary', { subjectId: id, error: err }));
+    return () => { current = false; };
+  }, [id]);
 
   const toggle = (source: Source) => setSelected((ids) => ids.includes(source.id) ? ids.filter((x) => x !== source.id) : [...ids, source.id]);
   const make = async () => {
     if (!selected.length || busy) return;
     setBusy(true); setFailure(null);
-    try { setSummary((await api.study.SummarizeResources(id, selected)).guide); }
+    try {
+      const text = (await api.study.SummarizeResources(id, selected)).guide;
+      setSummary(text);
+      try { await saveSummary(id, { text, sourceIds: selected, updatedAt: new Date().toISOString() }); }
+      catch (err) { console.warn('[summarize] could not persist generated summary', { subjectId: id, error: err }); }
+    }
     catch (err) {
       console.warn('[summarize] summary generation failed', { subjectId: id, sourceIds: selected, error: err });
       setFailure(message(err));
@@ -39,9 +59,16 @@ export default function SummarizeResourcesScreen() {
     finally { setBusy(false); }
   };
 
+  const clear = async () => {
+    setAsking(false);
+    setSummary('');
+    try { await removeSavedSummary(id); }
+    catch (err) { console.warn('[summarize] could not clear saved summary', { subjectId: id, error: err }); }
+  };
+
   const allSelected = !!resources?.length && selected.length === resources.length;
 
-  return <Screen scroll={!summary}>
+  return <Screen overlay={summary ? (asking ? <AskWindow context={summary} onClose={() => setAsking(false)} /> : <Pressable onPress={() => setAsking(true)} accessibilityRole="button" accessibilityLabel="Ask Qono about this summary" style={({ pressed }) => [styles.askFab, { backgroundColor: t.button, bottom: insets.bottom + 18, opacity: pressed ? 0.85 : 1 }]}><QonoMark size={13} gap={2} /><Text style={[styles.askFabText, { color: t.onButton }]}>Ask</Text></Pressable>) : null}>
     <TopBar />
     <View style={{ gap: 8 }}>
       <Title>Summarize</Title>
@@ -52,9 +79,9 @@ export default function SummarizeResourcesScreen() {
       <View style={styles.heroCopy}>
         <Text style={[styles.heroEyebrow, { color: t.onHero }]}>A LITTLE CLARITY</Text>
         <Text style={[styles.heroTitle, { color: t.onHero }]}>Big ideas, made easier to remember.</Text>
-        <View style={styles.heroTag}><Feather name="zap" size={14} color={t.onHero} /><Text style={[styles.heroTagText, { color: t.onHero }]}>Your materials, distilled</Text></View>
+        <View style={styles.heroTag}><MaterialCommunityIcons name="flask" size={16} color={t.onHero} /><Text style={[styles.heroTagText, { color: t.onHero }]}>Your materials, distilled</Text></View>
       </View>
-      <Illustration name="books" width={190} style={styles.heroArt} />
+      <Illustration name="reading" width={132} style={styles.heroArt} />
       <View pointerEvents="none" style={[styles.heroOrb, { backgroundColor: t.onHero }]} />
     </View>}
     {!resources ? (error ? <Muted style={{ color: t.danger }}>{error}</Muted> : <ActivityIndicator color={t.text} />) : resources.length === 0 ? (
@@ -79,8 +106,8 @@ export default function SummarizeResourcesScreen() {
           </Pressable>;
         })}
       </View>
-      <View style={[styles.hint, { backgroundColor: t.surfaceStrong }]}><Feather name="sparkles" size={18} color={t.coral} /><Muted style={{ flex: 1 }}>Key ideas, useful terms, and the details worth remembering.</Muted></View>
-      <PillButton label={busy ? 'Summarizing…' : selected.length ? `Summarize ${selected.length} selected` : 'Choose materials to summarize'} icon="zap" busy={busy} disabled={!selected.length} onPress={make} />
+      <View style={[styles.hint, { backgroundColor: t.surfaceStrong }]}><MaterialCommunityIcons name="lightbulb-on-outline" size={20} color={t.coral} /><Muted style={{ flex: 1 }}>Key ideas, useful terms, and the details worth remembering.</Muted></View>
+      <PillButton label={busy ? 'Summarizing…' : selected.length ? `Summarize ${selected.length} selected` : 'Choose materials to summarize'} icon="align-left" busy={busy} disabled={!selected.length} onPress={make} />
     </>}
     {failure && <Text style={{ color: t.danger, fontFamily: font.uiMedium }}>{failure}</Text>}
     {summary ? <>
@@ -90,10 +117,11 @@ export default function SummarizeResourcesScreen() {
           <View style={styles.summaryHeroIcon}><Feather name="bookmark" size={25} color={t.onHero} /></View>
         </LinearGradient>
         <Markdown text={summary} />
-        <PillButton kind="secondary" label="Summarize again" icon="refresh-cw" busy={busy} onPress={make} />
+        <View style={styles.summaryActions}>
+          <PillButton kind="secondary" label="Summarize again" icon="refresh-cw" busy={busy} onPress={make} style={{ flex: 1 }} />
+          <Pressable onPress={clear} accessibilityRole="button" accessibilityLabel="Clear saved summary" style={({ pressed }) => [styles.clearSummary, { borderColor: t.line, opacity: pressed ? 0.6 : 1 }]}><Feather name="trash-2" size={17} color={t.muted} /><Text style={[styles.clearSummaryText, { color: t.muted }]}>Clear</Text></Pressable>
+        </View>
       </View>
-      <Title>Ask about the material</Title>
-      <View style={{ minHeight: 440 }}><Chat noteId={null} context={summary} empty="Ask a question about this summary. Qono will answer using its key points." suggestions={['Explain a key point simply', 'How do these ideas connect?', 'What should I remember?']} /></View>
     </> : null}
   </Screen>;
 }
@@ -114,13 +142,18 @@ const styles = StyleSheet.create({
   heroTitle: { fontFamily: font.display, fontSize: 25, lineHeight: 30 },
   heroTag: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.20)' },
   heroTagText: { fontFamily: font.uiMedium, fontSize: 12 },
-  heroArt: { position: 'absolute', width: 190, right: -2, bottom: 0, zIndex: 1 },
+  heroArt: { position: 'absolute', right: 10, bottom: 12, zIndex: 1 },
   heroOrb: { position: 'absolute', width: 205, height: 205, borderRadius: 103, opacity: 0.12, right: -72, top: -92 },
   selectionNote: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16 },
   selectionText: { fontFamily: font.uiMedium, fontSize: 13 },
   summary: { padding: 14, borderRadius: 28, gap: 20 },
+  summaryActions: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  clearSummary: { minHeight: 56, borderRadius: 999, borderWidth: 1, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  clearSummaryText: { fontFamily: font.uiMedium, fontSize: 15 },
   summaryHero: { minHeight: 142, padding: 20, borderRadius: 22, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
   summaryHeroTitle: { fontFamily: font.display, fontSize: 27, lineHeight: 32 },
   summaryHeroSub: { fontFamily: font.ui, fontSize: 14, opacity: 0.9 },
   summaryHeroIcon: { width: 58, height: 58, borderRadius: 29, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
+  askFab: { position: 'absolute', right: 20, minHeight: 54, paddingHorizontal: 20, borderRadius: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, elevation: 6 },
+  askFabText: { fontFamily: font.uiBold, fontSize: 16 },
 });

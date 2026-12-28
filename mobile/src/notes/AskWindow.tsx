@@ -12,16 +12,18 @@ import { FloatingWindow } from "./FloatingWindow";
 export function AskWindow({
   sourceId,
   kind,
+  context,
   onClose,
 }: {
-  sourceId: string;
-  kind: SourceKind;
+  sourceId?: string;
+  kind?: SourceKind;
+  context?: string;
   onClose: () => void;
 }) {
   const slides = kind === "slides";
   return (
     <FloatingWindow
-      title="Ask about this"
+      title={context ? "Ask about the summary" : "Ask about this"}
       leading={
         <View style={styles.mark}>
           <QonoMark size={10} gap={2} />
@@ -34,11 +36,12 @@ export function AskWindow({
         <Chat
           noteId={null}
           sourceId={sourceId}
-          empty={`Answers come only from this ${slides ? "deck of slides" : "resource"}, with where they came from.`}
+          context={context}
+          empty={context ? "Ask anything about the summary. Qono will answer from the points gathered here." : `Answers come only from this ${slides ? "deck of slides" : "resource"}, with where they came from.`}
           suggestions={[
-            "Give me a quick rundown",
-            "What are the key ideas?",
-            slides
+            context ? "Explain one of these points simply" : "Give me a quick rundown",
+            context ? "How do these ideas connect?" : "What are the key ideas?",
+            context ? "What should I remember most?" : slides
               ? "Explain the hardest slide simply"
               : "Explain the hardest part simply",
           ]}
