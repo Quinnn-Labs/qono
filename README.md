@@ -179,12 +179,12 @@ under Mobile app identifiers in Interlude.
 ## Tests
 
 ```sh
-go test ./study/generate/ ./study/srs/ ./study/document/   # AI, retrieval, scheduling, imports: no services needed
+go test ./study/generate/ ./study/srs/ ./study/document/ ./study/store/   # AI, retrieval, scheduling, imports, deleting an account: no services needed
 cd mobile && npm run typecheck
 
 # End to end, against a running backend and Interlude project:
 node scripts/fake-ai.mjs &                   # an instant, free stand-in AI server
-npm run smoke                                # decks, reviews, access between learners
+npm run smoke                                # decks, reviews, access between learners, deleting an account
 npm run smoke:notes                          # notes, handwriting, guides, questions, lectures, the bin
 ```
 

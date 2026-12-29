@@ -206,8 +206,16 @@ export namespace study {
          * At most one of NoteID and SourceID is set.
          */
         "source_id": string
-        "source_ids"?: string[]
-        "context"?: string
+
+        /**
+         * SourceIDs limits a question to a selected set of resources.
+         */
+        "source_ids": string[]
+
+        /**
+         * Context is an already generated summary that a follow-up question refers to.
+         */
+        context: string
     }
 
     /**
@@ -432,6 +440,13 @@ export namespace study {
         by: string
     }
 
+    /**
+     * SummarizeParams selects the resources for an exam review.
+     */
+    export interface SummarizeParams {
+        "source_ids": string[]
+    }
+
     export class ServiceClient {
         private baseClient: BaseClient
 
@@ -441,6 +456,7 @@ export namespace study {
             this.CheckKey = this.CheckKey.bind(this)
             this.ClearSubjectSources = this.ClearSubjectSources.bind(this)
             this.CreateDeck = this.CreateDeck.bind(this)
+            this.DeleteAccount = this.DeleteAccount.bind(this)
             this.DeleteDeck = this.DeleteDeck.bind(this)
             this.DeleteNote = this.DeleteNote.bind(this)
             this.DeleteSource = this.DeleteSource.bind(this)
@@ -499,6 +515,16 @@ export namespace study {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/decks`, JSON.stringify(params))
             return await resp.json() as Deck
+        }
+
+        /**
+         * DeleteAccount erases everything Qono keeps for the learner: notes, decks,
+         * quizzes, chats, resources, recordings and settings. It cannot be undone.
+         * The app then deletes the login itself with the Interlude SDK. If either
+         * step fails, the learner can start again.
+         */
+        public async DeleteAccount(): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/account`)
         }
 
         /**
@@ -606,6 +632,15 @@ export namespace study {
         }
 
         /**
+         * SummarizeResources makes an exam-focused study summary from selected resources.
+         */
+        public async SummarizeResources(id: string, params: SummarizeParams): Promise<StudyGuide> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/subjects/${encodeURIComponent(id)}/summarize`, JSON.stringify(params))
+            return await resp.json() as StudyGuide
+        }
+
+        /**
          * TranscribeLecture turns a lecture note's recording into text.
          */
         public async TranscribeLecture(id: string): Promise<NoteText> {
@@ -620,11 +655,6 @@ export namespace study {
         public async WriteStudyGuide(id: string): Promise<StudyGuide> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/notes/${encodeURIComponent(id)}/guide`)
-            return await resp.json() as StudyGuide
-        }
-
-        public async SummarizeResources(id: string, source_ids: string[]): Promise<StudyGuide> {
-            const resp = await this.baseClient.callTypedAPI("POST", `/subjects/${encodeURIComponent(id)}/summarize`, JSON.stringify({ source_ids }))
             return await resp.json() as StudyGuide
         }
     }

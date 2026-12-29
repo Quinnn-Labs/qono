@@ -131,5 +131,10 @@ export async function signInWithApple(): Promise<void> {
 /** Signs out of Interlude and, where used, Google. */
 export async function signOutEverywhere(): Promise<void> {
   await interlude.auth.signOut();
+  await signOutProviders();
+}
+
+/** Signs out of the native Google module, where used. */
+export async function signOutProviders(): Promise<void> {
   await nativeGoogle()?.GoogleSignin.signOut().catch(() => {});
 }

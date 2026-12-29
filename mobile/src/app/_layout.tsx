@@ -96,6 +96,7 @@ function Routes() {
           <Stack.Screen name="devices" />
           <Stack.Screen name="keys" />
           <Stack.Screen name="bin" />
+          <Stack.Screen name="delete-account" />
           <Stack.Screen name="deck/[id]" />
           <Stack.Screen name="study/[id]" options={{ gestureEnabled: false }} />
           <Stack.Screen name="quiz/[id]" />

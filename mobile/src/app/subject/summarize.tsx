@@ -47,7 +47,7 @@ export default function SummarizeResourcesScreen() {
     if (!selected.length || busy) return;
     setBusy(true); setFailure(null);
     try {
-      const text = (await api.study.SummarizeResources(id, selected)).guide;
+      const text = (await api.study.SummarizeResources(id, { source_ids: selected })).guide;
       setSummary(text);
       try { await saveSummary(id, { text, sourceIds: selected, updatedAt: new Date().toISOString() }); }
       catch (err) { console.warn('[summarize] could not persist generated summary', { subjectId: id, error: err }); }

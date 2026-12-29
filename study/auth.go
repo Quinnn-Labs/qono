@@ -48,7 +48,8 @@ type aiKeys struct {
 
 // AuthHandler asks Interlude whose access token the app sent, and reads the
 // learner's AI keys. Tokens are never decoded here: Interlude issued them,
-// and it knows whether the learner has since been disabled.
+// and it knows whether the learner has since been disabled, or has deleted
+// their account.
 //
 //encore:authhandler
 func (s *Service) AuthHandler(ctx context.Context, p *AuthParams) (auth.UID, *AuthData, error) {
@@ -63,7 +64,7 @@ func (s *Service) AuthHandler(ctx context.Context, p *AuthParams) (auth.UID, *Au
 	user, err := s.interlude.Auth.GetUser(ctx, token)
 	if err != nil {
 		var ie *interlude.Error
-		if errors.As(err, &ie) && (ie.StatusCode == http.StatusUnauthorized || ie.StatusCode == http.StatusForbidden) {
+		if errors.As(err, &ie) && (ie.StatusCode == http.StatusUnauthorized || ie.StatusCode == http.StatusForbidden || ie.Code == "user_not_found") {
 			return "", nil, &errs.Error{Code: errs.Unauthenticated, Message: "sign in again"}
 		}
 		rlog.Error("checking a token with Interlude", "err", err)

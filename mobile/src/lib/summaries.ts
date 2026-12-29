@@ -3,7 +3,8 @@ import { store } from './offline/store';
 
 export type SavedSummary = { text: string; sourceIds: string[]; updatedAt: string };
 
-const keyFor = (subjectId: string) => `qono.summary:${interlude.auth.user?.id ?? 'anon'}:${subjectId}`;
+const prefixFor = (userId: string) => `qono.summary:${userId}:`;
+const keyFor = (subjectId: string) => `${prefixFor(interlude.auth.user?.id ?? 'anon')}${subjectId}`;
 
 export async function getSavedSummary(subjectId: string): Promise<SavedSummary | null> {
   const raw = await store.get(keyFor(subjectId));
@@ -24,4 +25,10 @@ export async function saveSummary(subjectId: string, summary: SavedSummary): Pro
 
 export async function removeSavedSummary(subjectId: string): Promise<void> {
   await store.remove(keyFor(subjectId));
+}
+
+/** Forgets every summary a learner saved on this device, for deleting their account. */
+export async function clearSummaries(userId: string): Promise<void> {
+  const keys = await store.keys();
+  await Promise.all(keys.filter((k) => k.startsWith(prefixFor(userId))).map((k) => store.remove(k)));
 }

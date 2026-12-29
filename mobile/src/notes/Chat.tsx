@@ -69,7 +69,7 @@ export function Chat({
     setMessages((m) => [...(m ?? []), mine]);
     setThinking(true);
     try {
-      const res = await api.study.Ask({ question, note_id: noteId ?? '', source_id: sourceId ?? '', source_ids: sourceIds, context });
+      const res = await api.study.Ask({ question, note_id: noteId ?? '', source_id: sourceId ?? '', source_ids: sourceIds ?? [], context: context ?? '' });
       setMessages((m) => [
         ...(m ?? []),
         { id: `local-${Date.now()}-a`, role: 'qono', text: res.answer, sources: res.sources, createdAt: new Date().toISOString() },

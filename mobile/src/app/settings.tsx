@@ -144,6 +144,7 @@ export default function Settings() {
             onPress={() => router.push('/devices')}
           />
           <Item icon="trash-2" color={t.sky} label="Bin" detail="Deleted notes, kept for 30 days" onPress={() => router.push('/bin')} />
+          <Item icon="user-x" color={t.danger} label="Delete account" detail="Your account and everything in it" onPress={() => router.push('/delete-account')} />
         </Group>
 
         {footer}

@@ -129,4 +129,28 @@ step("deleted the deck with its cards, questions and reviews")
 
 const after = await ada.call("GET", "/allowance")
 assert.equal(after.decks_today, 1, "deleting a deck does not refund the allowance")
+// Deleting an account erases that learner's rows and files, then the login.
+const mine = async (who) => {
+  const tables = ["decks", "cards", "questions", "subjects"]
+  return Promise.all(tables.map(async (name) => (await who.client.table(name).list()).length))
+}
+for (const who of [ada, eve]) {
+  const id = who.client.auth.user.id
+  await who.client.table("subjects").insert({ owner_id: id, name: "Biology", color: "#5E9C76" })
+  await who.client.storage.upload(new Blob([png], { type: "image/png" }), { fileName: "left.png" })
+}
+const eves = await mine(eve)
+await ada.call("DELETE", "/account")
+assert.deepEqual(await mine(ada), [0, 0, 0, 0])
+assert.equal((await ada.client.storage.list()).length, 0)
+assert.deepEqual(await mine(eve), eves)
+assert.equal((await eve.client.storage.list()).length, 1)
+step("erased the learner's data, and nobody else's")
+await ada.client.auth.deleteAccount()
+assert.equal(ada.client.auth.user, null)
+await assert.rejects(ada.call("GET", "/allowance"), (e) => e.status === 401)
+step("deleted the login")
+await eve.call("DELETE", "/account")
+await eve.client.auth.deleteAccount()
+
 console.log("\nsmoke test passed")
